@@ -276,6 +276,12 @@ Animation inspired by Hubble's view of NGC 5728.
 
 </details>
 
+## License
+
+Copyright 2026 Jacob Applin
+
+Syzygy is licensed under the [Apache License, Version 2.0](LICENSE).
+
 [guide]: https://japplin.github.io/syzygy/guide.html
 [compiler]: https://japplin.github.io/syzygy/guide.html#compiler
 [api]: https://japplin.github.io/syzygy/api.html
