@@ -42,6 +42,7 @@
         <a href="#syzygy">syzygy</a>
         <a href="#alignment-strategy">AlignmentStrategy</a>
         <p class="label">Rendering</p>
+        <a href="#contributes-projection">@ContributesProjection</a>
         <a href="#projection">Projection</a>
         <a href="#projection-registry">ProjectionRegistry</a>
         <a href="#projection-host">ProjectionHost</a>
@@ -98,6 +99,17 @@ inline fun &lt;Graph : Any, Result&gt; syzygy(
         <p>Call <code>content()</code> once and return its result. A strategy can supply a Compose local to descendants, run effects, or inspect the result. A graph has one <code>align</code> implementation. Compose multiple behaviors there, as in the <a href="guide.html#extensions">tracing example</a>.</p>
         <p>Each <code>retainGraph()</code> call takes an independent hold on the graph and its ancestors. Acquire it before closing starts. Close the returned handle when the work ends, including cancellation or failure. Repeated closes of the same handle are safe. A leaked handle prevents cleanup.</p>
       </section>
+      <section id="contributes-projection">
+        <h2>@ContributesProjection</h2>
+        <p>The optional <a href="guide.html#compiler">Syzygy Gradle plugin</a> enables the Metro compiler extension. It registers a top-level composable in the given scope and generates lazy projection bindings for the graph’s registry.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection</figcaption>
+          <pre tabindex="0"><code class="kotlin">@Target(AnnotationTarget.FUNCTION)
+annotation class ContributesProjection(val scope: KClass&lt;*&gt;)</code></pre>
+        </figure>
+        <p>Use a non-generic <code>@Composable</code> function returning <code>Unit</code>. Its first ordinary parameter is a non-null, non-generic state. It may take one additional <code>Modifier</code>. Declare injected dependencies as Kotlin context parameters. If the function omits the modifier, the generated projection ignores the caller’s modifier.</p>
+        <p>A sealed state registers its concrete leaves. A concrete state registers only its own class. Each key can have one projection in a scope.</p>
+      </section>
       <section id="projection">
         <h2>Projection</h2>
         <p>Renders a value of one output type in the UI composition.</p>
@@ -105,7 +117,7 @@ inline fun &lt;Graph : Any, Result&gt; syzygy(
           <figcaption>syzygy.projection</figcaption>
           <pre tabindex="0"><code class="kotlin">interface Projection&lt;Output : Any&gt; {
     @Composable
-    fun project(output: Output)
+    fun project(output: Output, modifier: Modifier)
 }</code></pre>
         </figure>
         <p>Register the renderer under the output’s exact <code>KClass</code>. Its <code>project</code> method returns <code>Unit</code>. It can draw UI, read injected dependencies, and call <a href="#project"><code>Project</code></a> to render child state.</p>
@@ -117,12 +129,12 @@ inline fun &lt;Graph : Any, Result&gt; syzygy(
           <figcaption>syzygy.projection</figcaption>
           <pre tabindex="0"><code class="kotlin">interface ProjectionRegistry : AlignmentStrategy {
     val projectionHost: ProjectionHost
-    val projections: Map&lt;KClass&lt;*&gt;, Projection&lt;*&gt;&gt;
+    val projections: Map&lt;KClass&lt;*&gt;, Lazy&lt;Projection&lt;*&gt;&gt;&gt;
     val projectionTransitions: Set&lt;ProjectionTransition&lt;*&gt;&gt;
         get() = emptySet()
 }</code></pre>
         </figure>
-        <p>Use the same <code>projectionHost</code> throughout the tree. Include inherited bindings in <code>projections</code>. A base class binding does not cover its subclasses. Supply these bindings when the graph is created.</p>
+        <p>Use the same <code>projectionHost</code> throughout the tree. Include inherited bindings in <code>projections</code>. Lookup uses exact classes. Presentation checks only the keys. Rendering initializes a lazy value on first use.</p>
         <p>The inherited <code>align</code> implementation records a non-null result when its class is in the map. If you override it to add another dimension, delegate to <code>super&lt;ProjectionRegistry&gt;.align(retainGraph, content)</code> once to preserve registration. The optional transition set can include inherited rules. See <a href="guide.html#rendering">manual and Metro wiring</a>.</p>
       </section>
       <section id="projection-host">
@@ -132,7 +144,7 @@ inline fun &lt;Graph : Any, Result&gt; syzygy(
           <figcaption>syzygy.projection</figcaption>
           <pre tabindex="0"><code class="kotlin">class ProjectionHost {
     @Composable
-    fun Project(output: Any)
+    fun Project(output: Any, modifier: Modifier = Modifier)
 }</code></pre>
         </figure>
         <p>Construct the host once and supply it to the root graph factory. Call <code>host.Project(state)</code> in the UI when the root state is available. It renders a registered result and returns <code>Unit</code>. First render the result while its graph is open.</p>
@@ -144,10 +156,10 @@ inline fun &lt;Graph : Any, Result&gt; syzygy(
         <figure class="snippet">
           <figcaption>syzygy.projection</figcaption>
           <pre tabindex="0"><code class="kotlin">@Composable
-fun Project(output: Any): Unit</code></pre>
+fun Project(output: Any, modifier: Modifier = Modifier): Unit</code></pre>
         </figure>
-        <p>Pass a child’s returned instance through unchanged. A local value without its own Syzygy, such as a row, uses the current registry. Distinct sibling graphs that share a parent renderer need distinguishable results.</p>
-        <p>Use <a href="#projection-host"><code>host.Project</code></a> at the root. Both entry points keep the rendering graph open until disposal.</p>
+        <p>Pass a child's returned instance through unchanged. A local value without its own Syzygy, such as a row, uses the current registry. Siblings with the same projection parent may return equal values. Returning the same projected instance raises <code>IllegalStateException</code> during presentation. See <a href="guide.html#ownership">projection ownership</a>.</p>
+        <p>Use <a href="#projection-host"><code>host.Project</code></a> at the root. Both entry points pass the modifier through to the selected projection and keep the rendering graph open until disposal.</p>
       </section>
       <section id="projection-transition">
         <h2>ProjectionTransition</h2>

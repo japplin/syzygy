@@ -46,6 +46,7 @@
         <a href="#presentation">Run the presenter</a>
         <a href="#rendering">Render state</a>
         <p class="label">Working with projections</p>
+        <a href="#compiler">Syzygy Gradle plugin</a>
         <a href="#ownership">Find the right renderer</a>
         <a href="#transitions">Animate changes</a>
         <a href="#back">Handle Back</a>
@@ -183,21 +184,22 @@
       </section>
       <section id="setup">
         <h2>Choose a module</h2>
-        <p>In this checkout, add one project dependency to a Compose-enabled Android or JVM module. Core aligns the lifetimes of dependency graphs and presenters.</p>
+        <p>For a module using Kotlin Compose and Metro, add <code>id("syzygy")</code> to its <code>plugins</code> block. The <a href="#compiler">Syzygy Gradle plugin</a> adds the projection runtime, including core, and enables <code>@ContributesProjection</code>.</p>
+        <p>For a module that only aligns dependency graphs and presenters, use core directly. The counter below works with core alone.</p>
         <figure class="snippet">
           <figcaption>build.gradle.kts · Core</figcaption>
           <pre tabindex="0"><code class="kotlin">dependencies {
     implementation(project(":syzygy"))
 }</code></pre>
         </figure>
-        <p>The counter below works with core alone. To extend the alignment to the UI tree, use the projection module. It includes core, rendering, transitions, and Back handling.</p>
+        <p>If you implement projections by hand, you can depend directly on the projection module. It includes core, rendering, transitions, and Back handling.</p>
         <figure class="snippet">
-          <figcaption>build.gradle.kts · With projections</figcaption>
+          <figcaption>build.gradle.kts · Handwritten projections</figcaption>
           <pre tabindex="0"><code class="kotlin">dependencies {
     implementation(project(":syzygy-projection"))
 }</code></pre>
         </figure>
-        <p>The <a href="sample.html#run">Android sample</a> uses Metro for dependency injection and AppState Transform to run a presenter composition. Its <a href="https://github.com/japplin/syzygy/blob/main/sample/build.gradle.kts">build file</a> shows the plugins and Compose UI dependencies. You can also supply your own factories and run presenters with Molecule.</p>
+        <p>The <a href="sample.html#run">Android sample</a> uses Metro for dependency injection and AppState Transform to run a presenter composition. The sample’s <a href="https://github.com/japplin/syzygy/blob/main/sample/build.gradle.kts">build file</a> shows the plugins and Compose UI dependencies. You can also supply your own factories and run presenters with Molecule.</p>
       </section>
       <section id="alignment">
         <h2>Create a Syzygy</h2>
@@ -279,32 +281,18 @@ internal fun createAppPresentation(
       <section id="rendering">
         <h2>Render in a separate composition</h2>
         <p>Implement <a href="api.html#projection-registry"><code>ProjectionRegistry</code></a> on graphs that supply renderers. Each registry exposes its host and a complete map of exact output classes to projections. When an aligned block returns a non-null value with a matching binding, the registry records it automatically.</p>
-        <h3>Supply the bindings</h3>
-        <p>You can build the map by hand. This example uses the sample’s presenter and renderer types to show the minimum registry contract.</p>
-        <figure class="snippet">
-          <figcaption>Manual wiring · Root graph</figcaption>
-          <pre tabindex="0"><code class="kotlin">class RootGraph(
-    override val projectionHost: ProjectionHost,
-    val presenter: AppPresenter,
-) : ProjectionRegistry {
-    override val projections: Map&lt;KClass&lt;*&gt;, Projection&lt;*&gt;&gt; =
-        mapOf(AppUiState::class to AppProjection())
-}</code></pre>
-        </figure>
-        <p>The sample uses Metro to assemble these maps. The application defines <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/ProjectionBindings.kt"><code>@ProjectionKey</code></a> as a Metro map key. Each renderer contributes an entry in its graph’s scope. A child registry’s map includes inherited entries.</p>
+        <p>With the <a href="#compiler">Syzygy Gradle plugin</a>, the root projection is a top-level composable. Its first parameter tells the compiler which state class to register. The second parameter lets the caller control layout.</p>
         <figure class="snippet">
           <figcaption>Projections.kt · Root renderer</figcaption>
-          <pre tabindex="0"><code class="kotlin">@ContributesIntoMap(AppScope::class)
-@ProjectionKey(AppUiState::class)
-class AppProjection : Projection&lt;AppUiState&gt; {
-    @Composable
-    override fun project(output: AppUiState) {
-        BackScope(onBackPress = output.onBack) {
-            Project(output.screen)
-        }
+          <pre tabindex="0"><code class="kotlin">@ContributesProjection(AppScope::class)
+@Composable
+fun AppProjection(output: AppUiState, modifier: Modifier = Modifier) {
+    BackScope(onBackPress = output.onBack) {
+        Project(output.screen, modifier)
     }
 }</code></pre>
         </figure>
+        <p>Presentation checks whether the map contains the state class. The first rendering initializes the projection and its dependencies. Later renders reuse that entry for the lifetime of the registry.</p>
         <h3>Start rendering in the Activity</h3>
         <p>Read the application’s published state inside <code>setContent</code>. Call the host’s <code>Project</code> for the root. Inside a projection, call the top-level <code>Project(child)</code> for a child. Both calls render UI and return <code>Unit</code>.</p>
         <figure class="snippet">
@@ -320,20 +308,87 @@ setContent {
         </figure>
         <p>Keep <code>syzygy</code> in the presenter composition and all rendering calls in the UI composition. Only the application setup and graph bindings need to know about the shared host.</p>
       </section>
+      <section id="compiler">
+        <h2>Contribute projections with Metro</h2>
+        <p>Apply the Syzygy Gradle plugin alongside Kotlin Compose and Metro in each module that declares <code>@ContributesProjection</code> functions. This checkout supplies the plugin through Gradle’s included builds.</p>
+        <figure class="snippet">
+          <figcaption>build.gradle.kts · Android sample</figcaption>
+          <pre tabindex="0"><code class="kotlin">plugins {
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.metro)
+    id("syzygy")
+}</code></pre>
+        </figure>
+        <p>The plugin adds <code>syzygy-projection</code> to <code>implementation</code> on Android and JVM or <code>commonMainImplementation</code> in Kotlin Multiplatform. It also loads the matching compiler extension, which generates bindings before Metro merges the graph.</p>
+        <p>Import <a href="api.html#contributes-projection"><code>syzygy.projection.ContributesProjection</code></a>. The annotation selects the Metro scope. Each graph instance in that scope supplies its own bindings. Child registries include inherited entries.</p>
+        <h3>Use graph dependencies</h3>
+        <p>Declare what the composable needs as Kotlin context parameters. For example, if a graph provides a <code>ProfileStrings</code> formatter, the generated projection receives it from Metro. The presenter continues to return plain <code>ProfileState</code>.</p>
+        <figure class="snippet">
+          <figcaption>Profile with an injected formatter</figcaption>
+          <pre tabindex="0"><code class="kotlin">context(strings: ProfileStrings)
+@ContributesProjection(ProfileScope::class)
+@Composable
+fun ProfileScreen(state: ProfileState, modifier: Modifier = Modifier) {
+    Text(strings.title(state.displayName), modifier)
+}</code></pre>
+        </figure>
+        <p>For a preview or direct call, supply the context yourself with <code>context(previewStrings) { ProfileScreen(state) }</code>. A nested <code>Project(child)</code> selects the child’s projection and its graph dependencies independently.</p>
+        <h3>Render a sealed state</h3>
+        <p>One function accepting a sealed class or interface can handle a whole hierarchy. The compiler registers every concrete leaf, including leaves under nested sealed types. A second projection for the same key in that scope is an error. Transitions still compare values of the same concrete type.</p>
+        <figure class="snippet">
+          <figcaption>One projection, two keys</figcaption>
+          <pre tabindex="0"><code class="kotlin">sealed interface SearchState {
+    data object Loading : SearchState
+    data class Results(val count: Int) : SearchState
+}
+
+@ContributesProjection(FeatureScope::class)
+@Composable
+fun SearchScreen(state: SearchState) {
+    when (state) {
+        SearchState.Loading -&gt; Text("Searching…")
+        is SearchState.Results -&gt; Text("${state.count} results")
+    }
+}</code></pre>
+        </figure>
+        <h3>Supply a projection by hand</h3>
+        <p>The runtime also accepts handwritten <a href="api.html#projection"><code>Projection</code></a> implementations. Use a lazy entry for each exact state class. This example wires the root without code generation.</p>
+        <figure class="snippet">
+          <figcaption>Manual wiring · Root graph</figcaption>
+          <pre tabindex="0"><code class="kotlin">class RootGraph(
+    override val projectionHost: ProjectionHost,
+    val presenter: AppPresenter,
+) : ProjectionRegistry {
+    override val projections: Map&lt;KClass&lt;*&gt;, Lazy&lt;Projection&lt;*&gt;&gt;&gt; =
+        mapOf(AppUiState::class to lazy {
+            object : Projection&lt;AppUiState&gt; {
+                @Composable
+                override fun project(output: AppUiState, modifier: Modifier) {
+                    Project(output.screen, modifier)
+                }
+            }
+        })
+}</code></pre>
+        </figure>
+      </section>
       <section id="ownership">
         <h2>How the UI finds a renderer</h2>
         <p>Settings returns a <code>SettingsState</code> containing <code>rename: RenameState?</code>. Its renderer passes that exact value to <code>Project(rename)</code>. The host finds the Rename graph under Settings, even if another part of the app handles the same state class differently.</p>
         <ol>
           <li><strong>Start with the current branch.</strong> Root lookup considers the whole host. A nested call searches within the rendering parent’s branch.</li>
           <li><strong>Match by instance.</strong> If a parent forwards the exact object returned by its child, the deepest matching producer in that chain wins.</li>
-          <li><strong>Handle equal replacements.</strong> A state holder may keep an old object when a new graph emits an equal value. At the root or for a previously hosted value, the host can follow a unique equal replacement of the same class.</li>
+          <li><strong>Handle equal replacements.</strong> A state holder can keep an old instance after its presenter emits a new, equal value. When the exact instance is gone, the host first checks the previous owner. If that owner has gone too, a root or previously hosted value can follow a unique equal replacement of the same class.</li>
           <li><strong>Render ordinary nested values locally.</strong> A new list row without its own Syzygy uses the rendering graph’s map. An equal object in a different graph cannot claim that row by equality alone.</li>
         </ol>
+        <h3>When siblings share state</h3>
+        <p>Two active sibling Syzygies with the same projection parent must return distinct instances of projected state. For example, two panes can each return a fresh <code>Loading()</code> even if the values compare equal. Returning the same <code>Loading</code> singleton from both raises <code>IllegalStateException</code> when presentation applies the update. The check runs even if neither pane is visible.</p>
+        <p>A parent can forward a child's object. Separate rendering parents can each host a child returning the same singleton. A new visit can also reuse an object after the previous visit leaves presentation, including during an exit animation. Results without a projection, such as an unregistered <code>Unit</code>, never participate in ownership checks.</p>
+        <p>When ownership moves to a new graph, Compose starts fresh <code>remember</code> values and effects for its UI region. Effects in the outgoing region dispose before that rendering releases its graph.</p>
         <h3>Diagnose a missing or ambiguous projection</h3>
         <ul>
           <li><strong>No graph registered the root.</strong> Check the host instance, the exact runtime class in the map, and the result returned from the aligned block. First render the value while its graph is still open.</li>
           <li><strong>No projection for a child.</strong> Pass the original child value through. If it belongs to the parent, add its exact class to that registry’s map.</li>
-          <li><strong>Several alignments match.</strong> Two sibling panes that share a <code>Loading</code> singleton under one renderer cannot be distinguished. Return distinct instances such as <code>Loading(paneId)</code>. A visit ID also helps state holders distinguish equal outputs across graph replacements.</li>
+          <li><strong>Several alignments match.</strong> If multiple producers could own a value, render it under its owning parent. A pane or visit ID can distinguish equal outputs when several graphs are replaced together.</li>
         </ul>
       </section>
       <section id="transitions">

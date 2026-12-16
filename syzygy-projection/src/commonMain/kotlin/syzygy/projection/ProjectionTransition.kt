@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import dev.zacsweers.metro.DefaultBinding
 import kotlin.reflect.KClass
 
@@ -36,7 +37,7 @@ internal class LambdaTransition<Output : Any>(
 }
 
 @Composable
-internal fun ProjectWithTransitions(frame: ProjectionFrame) {
+internal fun ProjectWithTransitions(frame: ProjectionFrame, modifier: Modifier) {
     val history = remember { ProjectionHistory() }
     val previous = history.target
     val next = remember(frame) {
@@ -61,10 +62,10 @@ internal fun ProjectWithTransitions(frame: ProjectionFrame) {
             transitionSpec = { targetState.transform ?: NoProjectionAnimation },
         ) { content ->
             val active = content === next.content
-            content.render(if (active) frame else content.frame, active)
+            content.render(if (active) frame else content.frame, active, modifier)
         }
     } else {
-        next.content.render(frame, true)
+        next.content.render(frame, true, modifier)
     }
 }
 
@@ -81,8 +82,8 @@ private class ProjectionHistory {
 private class ProjectionTarget(val content: ProjectionContent, val animated: Boolean)
 
 private class ProjectionContent(var frame: ProjectionFrame, val transform: ContentTransform?) {
-    private val content: @Composable (ProjectionFrame, Boolean) -> Unit = { shown, active ->
-        shown.Render(active)
+    private val content: @Composable (ProjectionFrame, Boolean, Modifier) -> Unit = { shown, active, modifier ->
+        shown.Render(active, modifier)
     }
 
     // Preserve a participating frame's composition as it moves inside AnimatedContent.

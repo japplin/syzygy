@@ -5,11 +5,14 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.metro)
+    id("syzygy")
 }
 
 android {
     namespace = "syzygy.sample"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "syzygy.sample"
@@ -40,9 +43,6 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":syzygy"))
-    implementation(project(":syzygy-projection"))
-
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)

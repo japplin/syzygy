@@ -70,15 +70,52 @@ which presenter runs and a distinct key for each visit.
 
 Core aligns the dependency graph and presentation trees. The projection
 module extends that alignment to the UI tree. Both target Android and JVM.
-In this checkout, add the project dependency that fits your app.
+Choose one setup for each module in this checkout.
 
-| Gradle dependency | What it provides |
+| Gradle setup | What it provides |
 | --- | --- |
+| `plugins { id("syzygy") }` | Core, projections, and `@ContributesProjection` bindings for Metro |
 | `implementation(project(":syzygy"))` | `syzygy` for graph lifetimes and the optional `AlignmentStrategy` extension point |
-| `implementation(project(":syzygy-projection"))` | Core plus Compose renderers, transitions, and Back handling |
+| `implementation(project(":syzygy-projection"))` | Core, handwritten projections, transitions, and Back handling |
 
 The sample uses Metro to build graphs and AppState Transform to run presenters.
 You can also provide your own graph factories or run presenters with Molecule.
+
+## Contribute a projection
+
+In a module using Kotlin Compose and Metro, add the [Syzygy Gradle plugin][compiler]
+to the existing `plugins` block.
+
+```kotlin
+plugins {
+    id("syzygy")
+}
+```
+
+The plugin adds `syzygy-projection`, which includes core, and configures
+the matching compiler extension. This checkout supplies the plugin through
+Gradle’s included builds. You can also
+[use the checkout from another build](BUILDING.md#try-the-plugin-from-another-build).
+
+Annotate a top-level composable in the scope that owns its UI. The state
+stays plain Kotlin.
+
+```kotlin
+@ContributesProjection(ProfileScope::class)
+@Composable
+fun ProfileScreen(state: ProfileState, modifier: Modifier = Modifier) {
+    Text(state.displayName, modifier)
+}
+```
+
+The state is required. Omit the modifier for UI such as a dialog. For graph
+dependencies, declare Kotlin context parameters such as
+`context(imageLoader: ImageLoader)`. Metro supplies them when the projection
+first renders. A sealed state gets an entry for each concrete subtype.
+
+You can also implement `Projection<T>` by hand. A graph exposes
+`Map<KClass<*>, Lazy<Projection<*>>>`. Presentation checks the keys, and the UI
+initializes only the entries it renders.
 
 ## Two compositions, one shared host
 
@@ -108,8 +145,8 @@ setContent {
 }
 ```
 
-A graph that provides renderers implements `ProjectionRegistry`. Its map pairs
-each exact output class with a `Projection<T>`, including inherited bindings.
+A graph that provides renderers implements `ProjectionRegistry`. Its map includes
+inherited bindings and uses the exact output class for lookup.
 The registry automatically associates a renderable result with its graph.
 Presenters only work with their own state and callbacks.
 
@@ -132,9 +169,16 @@ if (LocalProjectionActive.current) output.rename?.let { rename ->
 ```
 
 Use `host.Project(state)` at the root and `Project(child)` inside a renderer.
-Both return `Unit`. If two sibling graphs under the same parent need different
-renderers, give them distinct state instances. See [renderer selection][ownership]
-for shared objects, equal replacements, and nested values.
+Both accept an optional `Modifier` and return `Unit`.
+
+Sibling Syzygies with the same projection parent must return distinct
+instances of projected state. Equal values are fine. If two siblings return
+the same object, Syzygy reports the conflict when presentation applies the
+update, even before the UI renders. A parent can still forward its child's
+instance. See [renderer selection][ownership] for examples.
+
+Changing the producing graph gives the projection fresh `remember` values
+and effects. Ordinary updates from the same graph keep that UI state.
 
 ## When a graph closes
 
@@ -172,11 +216,11 @@ that preserves projections and leaves the `syzygy` call unchanged.
 
 ## Run it locally
 
-With JDK 21 and Android SDK Platform 37 configured, run the JVM suites, sample
+With JDK 21 and Android SDK Platform 37.1 configured, run the JVM suites, sample
 unit tests, and debug build from the repository root.
 
 ```sh
-./gradlew :syzygy:jvmTest :syzygy-projection:jvmTest :sample:testDebugUnitTest :sample:assembleDebug
+./gradlew :syzygy:jvmTest :syzygy-projection:jvmTest :syzygy-compiler:test :sample:testDebugUnitTest :sample:assembleDebug
 ```
 
 See [BUILDING.md](BUILDING.md) for device tests and installation.
@@ -193,6 +237,7 @@ Animation inspired by Hubble's view of NGC 5728.
 </details>
 
 [guide]: https://japplin.github.io/syzygy/guide.html
+[compiler]: https://japplin.github.io/syzygy/guide.html#compiler
 [api]: https://japplin.github.io/syzygy/api.html
 [sample]: https://japplin.github.io/syzygy/sample.html
 [ownership]: https://japplin.github.io/syzygy/guide.html#ownership

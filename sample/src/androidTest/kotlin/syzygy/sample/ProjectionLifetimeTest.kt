@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -46,7 +47,11 @@ class ProjectionLifetimeTest {
     @Test
     fun outgoingAndIncomingGraphsCanRenderTheSameInstance() = checkExit(sharedOutput = true)
 
-    private fun checkExit(sharedOutput: Boolean) {
+    @Test
+    fun interruptedExitRetainsEachVisibleGraphAndRoutesBackToTheLatestVisit() =
+        checkExit(sharedOutput = true, interrupt = true)
+
+    private fun checkExit(sharedOutput: Boolean, interrupt: Boolean = false) {
         val host = ProjectionHost()
         val backHost = BackHost()
         val handledBack = mutableListOf<Int>()
@@ -74,7 +79,7 @@ class ProjectionLifetimeTest {
                 activity.setContent {
                     backHost.Content {
                         val state by presentation
-                        state?.let { host.Project(it) }
+                        state?.let { host.Project(it, Marker) }
                     }
                 }
             }
@@ -96,12 +101,27 @@ class ProjectionLifetimeTest {
                 assertEquals(emptyList<Int>(), closed)
             }
 
+            if (interrupt) {
+                compose.mainClock.advanceTimeBy(150)
+                compose.runOnUiThread { route = 2 }
+                compose.waitUntil(5_000) {
+                    compose.mainClock.advanceTimeByFrame()
+                    compose.onAllNodesWithText("Route 2").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.runOnUiThread {
+                    backHost.dispatchBack()
+                    assertEquals(listOf(0, 1, 2), handledBack)
+                }
+            }
+
+            val expected = if (interrupt) listOf(0, 1) else listOf(0)
             compose.mainClock.autoAdvance = true
             compose.waitUntil(5_000) {
-                compose.runOnUiThread { closed == listOf(0) }
+                compose.runOnUiThread { closed.sorted() == expected }
             }
             compose.onNodeWithText("Route 0").assertDoesNotExist()
-            compose.onNodeWithText("Route 1").assertExists()
+            if (interrupt) compose.onNodeWithText("Route 1").assertDoesNotExist()
+            compose.onNodeWithText(if (interrupt) "Route 2" else "Route 1").assertExists()
         } finally {
             compose.mainClock.autoAdvance = true
             scope.cancel()
@@ -110,13 +130,16 @@ class ProjectionLifetimeTest {
 
     private data class AppOutput(val route: Int, val screen: ScreenOutput)
     private data class ScreenOutput(val index: Int)
+    private object Marker : Modifier.Element
 
     private class AppGraph(override val projectionHost: ProjectionHost) : ProjectionRegistry {
-        override val projections: Map<KClass<*>, Projection<*>> = mapOf(
-            AppOutput::class to object : Projection<AppOutput> {
-                @Composable
-                override fun project(output: AppOutput) {
-                    Project(output.screen)
+        override val projections: Map<KClass<*>, Lazy<Projection<*>>> = mapOf(
+            AppOutput::class to lazy {
+                object : Projection<AppOutput> {
+                    @Composable
+                    override fun project(output: AppOutput, modifier: Modifier) {
+                        Project(output.screen, modifier)
+                    }
                 }
             },
         )
@@ -131,14 +154,17 @@ class ProjectionLifetimeTest {
         private val closed: MutableList<Int>,
         private val onBack: () -> Unit,
     ) : ProjectionRegistry, AutoCloseable {
-        override val projections: Map<KClass<*>, Projection<*>> = mapOf(
-            ScreenOutput::class to object : Projection<ScreenOutput> {
-                @Composable
-                override fun project(output: ScreenOutput) {
-                    check(index !in closed) { "Tried to render a closed graph." }
-                    // The outgoing overlay would win on draw order alone.
-                    BackOverlay(order = -index, onBackPress = onBack) {
-                        Text("Route $index")
+        override val projections: Map<KClass<*>, Lazy<Projection<*>>> = mapOf(
+            ScreenOutput::class to lazy {
+                object : Projection<ScreenOutput> {
+                    @Composable
+                    override fun project(output: ScreenOutput, modifier: Modifier) {
+                        check(modifier === Marker) { "Modifier was lost during the transition." }
+                        check(index !in closed) { "Tried to render a closed graph." }
+                        // The outgoing overlay would win on draw order alone.
+                        BackOverlay(order = -index, onBackPress = onBack) {
+                            Text("Route $index")
+                        }
                     }
                 }
             },

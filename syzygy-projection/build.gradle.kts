@@ -7,6 +7,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+group = "syzygy"
+version = libs.versions.syzygy.get()
+
 kotlin {
     jvm {
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
@@ -14,7 +17,9 @@ kotlin {
 
     android {
         namespace = "syzygy.projection"
-        compileSdk = libs.versions.compileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.compileSdk.get().toInt()) { minorApiLevel = 1 }
+        }
         minSdk = libs.versions.minSdk.get().toInt()
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
     }
@@ -23,6 +28,7 @@ kotlin {
         commonMain.dependencies {
             api(project(":syzygy"))
             api(libs.compose.animation)
+            api(libs.compose.multiplatform.ui)
             implementation(libs.compose.runtime.retain)
         }
         androidMain.dependencies {

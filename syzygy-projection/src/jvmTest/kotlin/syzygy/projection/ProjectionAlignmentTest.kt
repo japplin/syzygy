@@ -7,6 +7,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import kotlin.reflect.KClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -17,6 +18,53 @@ import syzygy.syzygy
 
 class ProjectionAlignmentTest {
     @Test
+    fun onlyRenderingInitializesEntriesAndModifierChangesDoNotRecreateThem() = transformTest {
+        val host = ProjectionHost()
+        val rendered = mutableListOf<Modifier>()
+        var creations = 0
+        val registry = object : ProjectionRegistry {
+            override val projectionHost = host
+            override val projections: Map<KClass<*>, Lazy<Projection<*>>> = mapOf(
+                Screen::class to lazy {
+                    creations++
+                    object : Projection<Screen> {
+                        @Composable
+                        override fun project(output: Screen, modifier: Modifier) {
+                            Project(output.row, modifier)
+                        }
+                    }
+                },
+                Row::class to lazy {
+                    creations++
+                    object : Projection<Row> {
+                        @Composable
+                        override fun project(output: Row, modifier: Modifier) {
+                            SideEffect { rendered += modifier }
+                        }
+                    }
+                },
+                AppOutput::class to lazy { error("Unused projection was initialized") },
+            )
+        }
+        val presentation = transform<Screen?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
+            syzygy(createGraph = { registry }) { Screen(Row("name")) }
+        }
+        advance()
+        assertEquals(0, creations)
+
+        val marker = object : Modifier.Element {}
+        var modifier by mutableStateOf<Modifier>(Modifier)
+        transform(Unit, scope = backgroundScope, dispatcher = testDispatcher) {
+            presentation.value?.let { host.Project(it, modifier) }
+        }
+        advance()
+        modifier = marker
+        advance()
+        assertEquals(listOf(Modifier, marker), rendered)
+        assertEquals(2, creations)
+    }
+
+    @Test
     fun siblingGraphsRenderTheSameTypeUsingTheirOwnCompleteRegistries() = transformTest {
         val host = ProjectionHost()
         val rendered = mutableListOf<String>()
@@ -24,7 +72,7 @@ class ProjectionAlignmentTest {
         data class Split(val left: Screen, val right: Screen)
         val split = object : Projection<Split> {
             @Composable
-            override fun project(output: Split) {
+            override fun project(output: Split, modifier: Modifier) {
                 Project(output.left)
                 Project(output.right)
             }
@@ -63,7 +111,7 @@ class ProjectionAlignmentTest {
         val closed = mutableListOf<Int>()
         val appProjection = AppOutput::class to object : Projection<AppOutput> {
             @Composable
-            override fun project(output: AppOutput) {
+            override fun project(output: AppOutput, modifier: Modifier) {
                 SideEffect { rendered += "app" }
                 Project(output.screen)
             }
@@ -174,10 +222,10 @@ class ProjectionAlignmentTest {
         val rowProjection = RowProjection(rendered)
         val registry = object : ProjectionRegistry {
             override val projectionHost = host
-            override val projections: Map<KClass<*>, Projection<*>>
+            override val projections: Map<KClass<*>, Lazy<Projection<*>>>
                 get() {
                     registrations++
-                    return mapOf(Row::class to rowProjection)
+                    return mapOf(Row::class to lazyOf(rowProjection))
                 }
         }
         var name by mutableStateOf("first")
@@ -242,7 +290,7 @@ private class ScreenProjection(
     private val rendered: MutableList<String>,
 ) : Projection<Screen> {
     @Composable
-    override fun project(output: Screen) {
+    override fun project(output: Screen, modifier: Modifier) {
         SideEffect { rendered += label }
         Project(output.row)
     }
@@ -250,7 +298,7 @@ private class ScreenProjection(
 
 private class RowProjection(private val rendered: MutableList<String>) : Projection<Row> {
     @Composable
-    override fun project(output: Row) {
+    override fun project(output: Row, modifier: Modifier) {
         SideEffect { rendered += "row ${output.name}" }
     }
 }
@@ -260,7 +308,7 @@ private class Graph(
     vararg projections: Pair<KClass<*>, Projection<*>>,
     private val onClose: () -> Unit = {},
 ) : ProjectionRegistry, AutoCloseable {
-    override val projections = projections.toMap()
+    override val projections = projections.toMap().mapValues { lazyOf(it.value) }
 
     override fun close() = onClose()
 }

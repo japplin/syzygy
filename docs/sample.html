@@ -54,7 +54,7 @@
 
       <section id="run">
         <h2>Run the Android app</h2>
-        <p>Use JDK 21 and Android SDK Platform 37. Set <code>ANDROID_HOME</code> or <code>sdk.dir</code> in <code>local.properties</code>. Connect an Android device or start an emulator running API 26 or newer.</p>
+        <p>Use JDK 21 and Android SDK Platform 37.1. Set <code>ANDROID_HOME</code> or <code>sdk.dir</code> in <code>local.properties</code>. Connect an Android device or start an emulator running API 26 or newer.</p>
         <figure class="snippet">
           <figcaption>From the repository root</figcaption>
           <pre tabindex="0"><code class="shell">./gradlew :sample:installDebug</code></pre>
@@ -125,7 +125,7 @@
         </figure>
         <p>The stack remembers visits. Only the current screen’s presenter runs. Leaving Home cancels its timer. Returning to Home starts the count at zero, while the app-scoped <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/Data.kt">UserRepository</a> keeps the saved name.</p>
         <p>Watch the Home Syzygy during the crossfade to Profile. Its presenter has stopped, yet Home is still visible. The UI keeps <code>HomeGraph</code> open until the fade finishes. The Profile Syzygy can already present and render its own screen.</p>
-        <p>The <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/Projections.kt">root projection</a> wraps <code>Project(output.screen)</code> in a Back scope. Only the incoming screen can handle Back during the transition.</p>
+        <p>The <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/Projections.kt">root projection</a> uses <a href="guide.html#compiler"><code>@ContributesProjection(AppScope::class)</code></a> and wraps <code>Project(output.screen, modifier)</code> in a Back scope. Only the incoming screen can handle Back during the transition.</p>
       </section>
       <section id="rename">
         <h2>Open Rename</h2>
@@ -153,7 +153,7 @@ val rename = if (renameOpen) {
     null
 }</code></pre>
         </figure>
-        <p>The <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/Graphs.kt">Rename graph</a> supplies a presenter and a projection for <code>RenameState</code>. The presenter remembers the draft. Settings passes the state through unchanged. The projection draws an <code>AlertDialog</code>, an <code>OutlinedTextField</code>, and two buttons. All of these composables belong to the same UI region.</p>
+        <p>The <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/Graphs.kt">Rename graph</a> supplies a presenter and a projection for <code>RenameState</code>. The presenter remembers the draft. Settings passes the state through unchanged. Metro creates the projection when the dialog first renders. The projection draws an <code>AlertDialog</code>, an <code>OutlinedTextField</code>, and two buttons. All of these composables belong to the same UI region.</p>
         <figure class="snippet">
           <figcaption>SettingsProjection · Inside project</figcaption>
           <pre tabindex="0"><code class="kotlin">if (active) output.rename?.let { rename -&gt;

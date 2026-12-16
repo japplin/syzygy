@@ -3,10 +3,14 @@ package syzygy.projection
 import androidx.appstate.transform.testing.transformTest
 import androidx.appstate.transform.transform
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import kotlin.reflect.KClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -22,9 +26,10 @@ class ProjectionResolutionTest {
 
     private class Registry(
         override val projectionHost: ProjectionHost,
-        override val projections: Map<KClass<*>, Projection<*>>,
+        projections: Map<KClass<*>, Projection<*>>,
         private val onClose: () -> Unit = {},
     ) : ProjectionRegistry, AutoCloseable {
+        override val projections = projections.mapValues { lazyOf(it.value) }
         override fun close() = onClose()
     }
 
@@ -33,7 +38,7 @@ class ProjectionResolutionTest {
         private val rendered: MutableList<String>,
     ) : Projection<T> {
         @Composable
-        override fun project(output: T) {
+        override fun project(output: T, modifier: Modifier) {
             SideEffect { rendered += label }
         }
     }
@@ -51,6 +56,75 @@ class ProjectionResolutionTest {
     fun equalNewOutputAfterLeavingAndReentering() = checkVisits(Row(42), gap = true)
 
     @Test
+    fun renderingStateAndEffectsBelongToTheProducingGraph() = transformTest {
+        val host = ProjectionHost()
+        val events = mutableListOf<String>()
+        var visit by mutableStateOf("A")
+        var number by mutableStateOf(1)
+        val state = transform<Row?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
+            val graph = visit
+            syzygy(graph, createGraph = {
+                val projection = object : Projection<Row> {
+                    @Composable
+                    override fun project(output: Row, modifier: Modifier) {
+                        val original = remember { graph }
+                        DisposableEffect(Unit) {
+                            events += "start $original"
+                            onDispose { events += "dispose $original" }
+                        }
+                        SideEffect { events += "$graph uses $original for ${output.value}" }
+                    }
+                }
+                Registry(host, mapOf(Row::class to projection)) { events += "close $graph" }
+            }) { Row(number) }
+        }
+        transform(Unit, scope = backgroundScope, dispatcher = testDispatcher) {
+            state.value?.let { host.Project(it) }
+        }
+        advance()
+        number = 2
+        advance()
+        visit = "B"
+        advance()
+        assertEquals(
+            listOf("start A", "A uses A for 1", "A uses A for 2", "dispose A", "close A", "start B", "B uses B for 2"),
+            events,
+        )
+    }
+
+    @Test
+    fun equalSiblingRefreshKeepsTheEstablishedOwner() = transformTest {
+        val host = ProjectionHost()
+        val first = Row(42)
+        val refreshed = first.copy()
+        val other = first.copy()
+        val rendered = mutableListOf<String>()
+        var refresh by mutableStateOf(false)
+        val state = transform<Pair<Row, Row>?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
+            val left = syzygy(createGraph = {
+                Registry(host, mapOf(Row::class to Renderer<Row>("left", rendered)))
+            }) { if (refresh) refreshed else first }
+            val right = syzygy(createGraph = {
+                Registry(host, mapOf(Row::class to Renderer<Row>("right", rendered)))
+            }) { other }
+            left to right
+        }
+        transform(Unit, scope = backgroundScope, dispatcher = testDispatcher) {
+            state.value?.let { (left, right) ->
+                host.Project(left)
+                host.Project(right)
+            }
+        }
+        advance()
+        assertEquals(listOf("left", "right"), rendered)
+        refresh = true
+        advance()
+        assertSame(first, state.value!!.first)
+        assertSame(other, state.value!!.second)
+        assertEquals(1, rendered.count { it == "right" })
+    }
+
+    @Test
     fun registrationKeepsTheLatestInstanceEvenWhenStateRetainsAnEqualValue() = transformTest {
         val host = ProjectionHost()
         val first = Row(42)
@@ -58,8 +132,8 @@ class ProjectionResolutionTest {
         val updates = mutableListOf<Row>()
         val registry = object : ProjectionRegistry {
             override val projectionHost = host
-            override val projections: Map<KClass<*>, Projection<*>> =
-                mapOf(Row::class to Renderer<Row>("row", mutableListOf()))
+            override val projections: Map<KClass<*>, Lazy<Projection<*>>> =
+                mapOf(Row::class to lazy { Renderer<Row>("row", mutableListOf()) })
             override val projectionTransitions = setOf(projectionTransition<Row> { _, new ->
                 updates += new
                 null
@@ -119,7 +193,7 @@ class ProjectionResolutionTest {
         val closed = mutableListOf<String>()
         val panel = object : Projection<Panel> {
             @Composable
-            override fun project(output: Panel) = Project(output.row)
+            override fun project(output: Panel, modifier: Modifier) = Project(output.row)
         }
         var visit by mutableStateOf("first")
         val presentation = transform<Panel?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
@@ -153,7 +227,7 @@ class ProjectionResolutionTest {
         val rendered = mutableListOf<String>()
         val panel = object : Projection<Panel> {
             @Composable
-            override fun project(output: Panel) = Project(output.content)
+            override fun project(output: Panel, modifier: Modifier) = Project(output.content)
         }
         val presentation = transform<List<Panel>>(emptyList(), scope = backgroundScope, dispatcher = testDispatcher) {
             listOf("left", "right").map { id ->
@@ -175,7 +249,7 @@ class ProjectionResolutionTest {
     }
 
     @Test
-    fun simultaneousOwnersOfTheSameSingletonAreAmbiguousWithoutAParent() {
+    fun siblingSingletonsFailInPresentationBeforeRendering() {
         val failure = assertThrows(IllegalStateException::class.java) {
             transformTest {
                 val host = ProjectionHost()
@@ -190,11 +264,81 @@ class ProjectionResolutionTest {
                     }
                 }
                 advance()
-                transform(Unit, scope = backgroundScope, dispatcher = testDispatcher) { host.Project(Loading) }
+            }
+        }
+        assertTrue(failure.message.orEmpty().contains("Ambiguous projection ownership for Loading"))
+        assertTrue(failure.message.orEmpty().contains("sibling Syzygies"))
+    }
+
+    @Test
+    fun nestedSiblingsCannotStartSharingAnInstanceDuringRecomposition() {
+        val failure = assertThrows(IllegalStateException::class.java) {
+            transformTest {
+                val host = ProjectionHost()
+                val shared = Row(1)
+                var share by mutableStateOf(false)
+                val entries: Map<KClass<*>, Projection<*>> = mapOf(Row::class to Renderer<Row>("row", mutableListOf()))
+                transform<Pair<Row, Row>?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
+                    syzygy(createGraph = { Registry(host, entries) }) {
+                        val left = syzygy(createGraph = { Registry(host, entries) }) { shared }
+                        val right = syzygy(createGraph = { Registry(host, entries) }) {
+                            if (share) shared else shared.copy()
+                        }
+                        left to right
+                    }
+                }
+                advance()
+                share = true
                 advance()
             }
         }
-        assertTrue(failure.message.orEmpty().contains("Several alignments"))
+        assertTrue(failure.message.orEmpty().contains("Ambiguous projection ownership for Row"))
+    }
+
+    @Test
+    fun siblingsMaySwapInstancesAndReturnUnprojectedUnit() = transformTest {
+        val host = ProjectionHost()
+        val a = Row(1)
+        val b = Row(2)
+        val entries: Map<KClass<*>, Projection<*>> = mapOf(Row::class to Renderer<Row>("row", mutableListOf()))
+        var swap by mutableStateOf(false)
+        transform(Unit, scope = backgroundScope, dispatcher = testDispatcher) {
+            syzygy(createGraph = { Registry(host, entries) }) { if (swap) b else a }
+            syzygy(createGraph = { Registry(host, entries) }) { if (swap) a else b }
+            repeat(2) { syzygy(it, createGraph = { Registry(host, entries) }) {} }
+        }
+        advance()
+        swap = true
+        advance()
+    }
+
+    @Test
+    fun deferredRenderingInAnIndependentlyRecomposedSiblingIsRejected() {
+        var presentations = 0
+        val failure = assertThrows(IllegalStateException::class.java) {
+            transformTest {
+                val host = ProjectionHost()
+                val registry = Registry(host, mapOf(Loading::class to Renderer<Loading>("row", mutableListOf())))
+                val render = mutableStateOf(false)
+                transform(Unit, scope = backgroundScope, dispatcher = testDispatcher) {
+                    val result = syzygy(createGraph = { registry }) {
+                        presentations++
+                        Loading
+                    }
+                    DeferredRenderer(host, render, result)
+                }
+                advance()
+                render.value = true
+                advance()
+            }
+        }
+        assertEquals(1, presentations)
+        assertTrue(failure.message.orEmpty().contains("separate UI composition"))
+    }
+
+    @Composable
+    private fun DeferredRenderer(host: ProjectionHost, render: State<Boolean>, output: Loading) {
+        if (render.value) host.Project(output)
     }
 
     @Test
@@ -204,7 +348,7 @@ class ProjectionResolutionTest {
                 val host = ProjectionHost()
                 val outer = object : Projection<Outer> {
                     @Composable
-                    override fun project(output: Outer) {
+                    override fun project(output: Outer, modifier: Modifier) {
                         syzygy(createGraph = { Registry(host, emptyMap()) }) { Unit }
                     }
                 }
@@ -280,7 +424,7 @@ class ProjectionResolutionTest {
             transformTest {
                 transform(Unit, scope = backgroundScope, dispatcher = testDispatcher) {
                     syzygy(createGraph = { Registry(ProjectionHost(), emptyMap()) }) {
-                        syzygy(createGraph = { Registry(ProjectionHost(), emptyMap()) }) { Unit }
+                        syzygy(createGraph = { Registry(ProjectionHost(), emptyMap()) }) {}
                     }
                 }
                 advance()

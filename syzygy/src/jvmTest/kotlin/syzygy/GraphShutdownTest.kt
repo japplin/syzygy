@@ -58,6 +58,9 @@ class GraphShutdownTest {
         last.close()
         last.close()
         assertEquals(listOf("child", "parent"), closed)
-        assertThrows(IllegalStateException::class.java) { acquire() }
+        assertThrows(IllegalStateException::class.java) {
+            val hold = acquire()
+            throw AssertionError("A closed graph granted another hold: $hold")
+        }
     }
 }

@@ -5,8 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import dev.zacsweers.metro.DefaultBinding
 import kotlin.reflect.KClass
 import syzygy.AlignmentStrategy
@@ -15,7 +17,7 @@ import syzygy.AlignmentStrategy
 @DefaultBinding<Projection<*>>
 interface Projection<Output : Any> {
     @Composable
-    fun project(output: Output)
+    fun project(output: Output, modifier: Modifier)
 }
 
 /** Implemented by graphs that expose their complete projection map, including inherited bindings. */
@@ -23,8 +25,8 @@ interface ProjectionRegistry : AlignmentStrategy {
     /** The shared host supplied to the presentation tree and its UI by the application. */
     val projectionHost: ProjectionHost
 
-    /** Each key is the exact output class handled by its projection. */
-    val projections: Map<KClass<*>, Projection<*>>
+    /** Keys are exact output classes. A projection is created on its first rendering. */
+    val projections: Map<KClass<*>, Lazy<Projection<*>>>
 
     /** One rule per output class in this graph. The set may include inherited Metro bindings. */
     val projectionTransitions: Set<ProjectionTransition<*>> get() = emptySet()
@@ -39,21 +41,15 @@ interface ProjectionRegistry : AlignmentStrategy {
 internal val LocalPresentation = staticCompositionLocalOf<ProjectionSnapshot?> { null }
 internal val LocalRendering = compositionLocalOf<ProjectionSnapshot?> { null }
 
-/** Compare registrations and remember keys by instance even when the output has structural equality. */
-internal class OutputIdentity(val value: Any) {
-    override fun equals(other: Any?): Boolean = other is OutputIdentity && value === other.value
-    override fun hashCode(): Int = value.hashCode()
-}
-
 /** True for the current rendering. Outgoing projections and their descendants receive false. */
 val LocalProjectionActive = compositionLocalOf { true }
 
 /** Renders a child state inside a projection. Use [ProjectionHost.Project] for the root. */
 @Composable
-fun Project(output: Any) = ProjectOutput(output, host = null)
+fun Project(output: Any, modifier: Modifier = Modifier) = ProjectOutput(output, modifier, host = null)
 
 @Composable
-internal fun ProjectOutput(output: Any, host: ProjectionHost?) {
+internal fun ProjectOutput(output: Any, modifier: Modifier, host: ProjectionHost?) {
     check(LocalPresentation.current == null) { "Render projections in a separate UI composition." }
     val parent = if (host == null) LocalRendering.current else null
     val projectionHost = checkNotNull(host ?: parent?.host) {
@@ -61,7 +57,7 @@ internal fun ProjectOutput(output: Any, host: ProjectionHost?) {
     }
     val frame = projectionHost.resolve(output, parent)
     if (frame.hasTransition) frame.registry.KeepOpen()
-    ProjectWithTransitions(frame)
+    ProjectWithTransitions(frame, modifier)
 }
 
 internal class ProjectionFrame(private val value: Any, val registry: ProjectionSnapshot) {
@@ -77,25 +73,25 @@ internal class ProjectionFrame(private val value: Any, val registry: ProjectionS
         if (old.type == type) transition?.transform(old.value, value) else null
 
     @Composable
-    fun Render(active: Boolean) {
+    fun Render(active: Boolean, modifier: Modifier) = key(registry) {
+        // Dispose effects before releasing this rendering's hold, even without an animation.
         registry.KeepOpen()
         CompositionLocalProvider(
             LocalRendering provides registry,
             LocalProjectionActive provides (active && LocalProjectionActive.current),
         ) {
-            projection.project(value)
+            projection.project(value, modifier)
         }
     }
 }
 
 internal class ProjectionSnapshot(
     val host: ProjectionHost,
-    private val parent: ProjectionSnapshot?,
-    projections: Map<KClass<*>, Projection<*>>,
+    val parent: ProjectionSnapshot?,
+    private val projections: Map<KClass<*>, Lazy<Projection<*>>>,
     transitions: Set<ProjectionTransition<*>>,
     private val retainGraph: () -> AutoCloseable,
 ) {
-    private val entries = projections.toMap()
     private val transitionEntries = buildMap {
         for ((type, rules) in transitions.groupBy { it.outputType }) {
             val local = rules.filterNot { parent?.hasTransitionBinding(it) == true }
@@ -117,9 +113,12 @@ internal class ProjectionSnapshot(
     fun includes(ancestor: ProjectionSnapshot): Boolean =
         this === ancestor || parent?.includes(ancestor) == true
 
+    // Registration runs in presentation. Only the UI should initialize a projection.
+    fun supports(type: KClass<*>): Boolean = type in projections
+
     @Suppress("UNCHECKED_CAST")
     fun <Output : Any> find(type: KClass<Output>): Projection<Output>? =
-        entries[type] as? Projection<Output>
+        projections[type]?.value as? Projection<Output>
 
     @Suppress("UNCHECKED_CAST")
     fun <Output : Any> findTransition(type: KClass<Output>): ProjectionTransition<Output>? =

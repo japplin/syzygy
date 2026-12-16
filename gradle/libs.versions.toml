@@ -1,14 +1,15 @@
 [versions]
+syzygy = "0.1.0-SNAPSHOT"
 agp = "9.3.3"
-kotlin = "2.4.21"
-metro = "1.6.0"
+kotlin = "2.5.0"
+metro = "1.6.1"
 coroutines = "1.11.0"
 appstate = "1.0.0-alpha03"
 molecule = "2.2.0"
 turbine = "1.2.1"
-composeRuntime = "1.12.1"
-composeAnimation = "1.12.2"
-composeBom = "2026.09.00"
+composeRuntime = "1.13.1"
+composeMultiplatform = "1.13.0"
+composeBom = "2026.12.00"
 activity = "1.13.0"
 junit = "4.13.2"
 androidxTest = "1.7.0"
@@ -22,6 +23,7 @@ targetSdk = "36"
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-kmp = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 metro = { id = "dev.zacsweers.metro", version.ref = "metro" }
@@ -30,7 +32,8 @@ metro = { id = "dev.zacsweers.metro", version.ref = "metro" }
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 compose-runtime = { group = "androidx.compose.runtime", name = "runtime", version.ref = "composeRuntime" }
 compose-runtime-retain = { group = "androidx.compose.runtime", name = "runtime-retain", version.ref = "composeRuntime" }
-compose-animation = { group = "org.jetbrains.compose.animation", name = "animation", version.ref = "composeAnimation" }
+compose-animation = { group = "org.jetbrains.compose.animation", name = "animation", version.ref = "composeMultiplatform" }
+compose-multiplatform-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
 compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
 compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
@@ -44,6 +47,10 @@ turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
+kotlin-compiler = { module = "org.jetbrains.kotlin:kotlin-compiler-embeddable", version.ref = "kotlin" }
+kotlin-gradle-plugin-api = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin-api", version.ref = "kotlin" }
+kotlin-compose-compiler = { module = "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable", version.ref = "kotlin" }
+metro-compiler = { module = "dev.zacsweers.metro:compiler", version.ref = "metro" }
 metro-runtime-coroutines = { group = "dev.zacsweers.metro", name = "runtime-coroutines", version.ref = "metro" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }

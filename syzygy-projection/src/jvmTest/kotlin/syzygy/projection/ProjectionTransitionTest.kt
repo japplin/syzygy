@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import kotlin.reflect.KClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -24,19 +25,23 @@ class ProjectionTransitionTest {
         data class Columns(val left: Output, val right: Output)
         val graph = object : ProjectionRegistry {
             override val projectionHost = host
-            override val projections: Map<KClass<*>, Projection<*>> = mapOf(
-                Columns::class to object : Projection<Columns> {
-                    @Composable
-                    override fun project(output: Columns) {
-                        Project(output.left)
-                        Project(output.right)
+            override val projections: Map<KClass<*>, Lazy<Projection<*>>> = mapOf(
+                Columns::class to lazy {
+                    object : Projection<Columns> {
+                        @Composable
+                        override fun project(output: Columns, modifier: Modifier) {
+                            Project(output.left)
+                            Project(output.right)
+                        }
                     }
                 },
-                Output::class to object : Projection<Output> {
-                    @Composable
-                    override fun project(output: Output) {
-                        val rendering = remember { Any() }
-                        SideEffect { renderings[output.name] = rendering }
+                Output::class to lazy {
+                    object : Projection<Output> {
+                        @Composable
+                        override fun project(output: Output, modifier: Modifier) {
+                            val rendering = remember { Any() }
+                            SideEffect { renderings[output.name] = rendering }
+                        }
                     }
                 },
             )
