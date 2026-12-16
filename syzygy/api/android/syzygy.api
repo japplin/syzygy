@@ -1,0 +1,22 @@
+public abstract interface class syzygy/AlignmentStrategy {
+	public abstract fun align (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Ljava/lang/Object;
+}
+
+public final class syzygy/GraphLifetime : androidx/compose/runtime/retain/RetainObserver {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/Object;Lsyzygy/GraphLifetime;Lkotlin/coroutines/CoroutineContext;)V
+	public final fun getGraph ()Ljava/lang/Object;
+	public final fun getRetainGraph ()Lkotlin/jvm/functions/Function0;
+	public fun onEnteredComposition ()V
+	public fun onExitedComposition ()V
+	public fun onRetained ()V
+	public fun onRetired ()V
+	public fun onUnused ()V
+}
+
+public final class syzygy/SyzygyKt {
+	public static final fun getLocalGraphLifetime ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+	public static final fun retainGraph (Ljava/lang/Object;Lsyzygy/GraphLifetime;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Lsyzygy/GraphLifetime;
+	public static final fun syzygy (Ljava/lang/Object;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;
+}
+

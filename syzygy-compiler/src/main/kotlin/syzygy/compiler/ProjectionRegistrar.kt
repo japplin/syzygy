@@ -14,6 +14,7 @@ import org.jetbrains.kotlin.fir.backend.FirMetadataSource
 import org.jetbrains.kotlin.fir.extensions.FirExtensionRegistrarAdapter
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
+import org.jetbrains.kotlin.ir.declarations.IrEnumEntry
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
@@ -79,6 +80,7 @@ private class ProjectionGenerator(private val messages: MessageCollector) : IrGe
                     continue
                 }
                 for (type in classes) {
+                    if (type.kind == ClassKind.ENUM_CLASS) warnAboutEnumEntries(declaration, type)
                     val previous = keys.put(scope to type, declaration)
                     if (previous != null) {
                         report(
@@ -93,11 +95,28 @@ private class ProjectionGenerator(private val messages: MessageCollector) : IrGe
         }
     }
 
-    private fun report(function: IrSimpleFunction, message: String) {
+    private fun warnAboutEnumEntries(function: IrSimpleFunction, type: IrClass) {
+        val specialized = type.declarations.filterIsInstance<IrEnumEntry>().filter { it.correspondingClass != null }
+        if (specialized.isEmpty()) return
+        val entries = specialized.joinToString { "${type.name}.${it.name}" }
+        report(
+            function,
+            "$entries can have a different runtime class from ${type.name}. " +
+                "Projection keys are exact. Move entry-specific overrides to the enum " +
+                "or wrap the enum in a state class.",
+            CompilerMessageSeverity.WARNING,
+        )
+    }
+
+    private fun report(
+        function: IrSimpleFunction,
+        message: String,
+        severity: CompilerMessageSeverity = CompilerMessageSeverity.ERROR,
+    ) {
         val file = function.file.fileEntry
         val offset = function.startOffset
         messages.report(
-            CompilerMessageSeverity.ERROR, "@ContributesProjection: $message",
+            severity, "@ContributesProjection: $message",
             CompilerMessageLocation.create(file.name, file.getLineNumber(offset) + 1, file.getColumnNumber(offset) + 1, null),
         )
     }

@@ -314,11 +314,20 @@ class SyzygyTest {
     }
 
     @Test
-    fun synchronousCloseFailureIsReportedWithoutSkippingSiblingsOrParent() {
+    fun synchronousCloseFailureIsReportedWithoutSkippingSiblingsOrParent() = checkCloseFailure(throwOnReport = false)
+
+    @Test
+    fun throwingReporterDoesNotInterruptPresenterCleanup() = checkCloseFailure(throwOnReport = true)
+
+    private fun checkCloseFailure(throwOnReport: Boolean) {
         val events = mutableListOf<String>()
+        val reportingFailure = IllegalStateException("reporter failed")
         val failures = mutableListOf<Throwable>()
         val failure = IllegalStateException("cleanup failed")
-        compose(CoroutineExceptionHandler { _, error -> failures.add(error) }) {
+        compose(CoroutineExceptionHandler { _, error ->
+            failures.add(error)
+            if (throwOnReport) throw reportingFailure
+        }) {
             val state = syzygy(createGraph = { AutoCloseable { events += "parent" } }) {
                 val first = syzygy(createGraph = { AutoCloseable { events += "first" } }) { "first" }
                 val second = syzygy(createGraph = {
@@ -333,6 +342,7 @@ class SyzygyTest {
         }
         assertEquals(listOf("second", "first", "parent"), events)
         assertSame(failure, failures.single())
+        if (throwOnReport) assertSame(reportingFailure, failure.suppressedExceptions.single())
     }
 
     private fun compose(context: CoroutineContext = EmptyCoroutineContext, content: @Composable () -> Unit) {

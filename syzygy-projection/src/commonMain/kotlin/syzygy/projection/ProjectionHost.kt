@@ -10,6 +10,7 @@ import androidx.compose.runtime.currentComposer
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotId
@@ -25,6 +26,7 @@ import kotlin.concurrent.Volatile
  */
 class ProjectionHost {
     private val registrations = ProjectionRegistrations()
+    private val pending = mutableStateMapOf<ControlledComposition, Changes>()
 
     // The pass guard covers the first render, before effects run. Track active presentation
     // compositions as well, since a sibling can recompose independently on a later pass.
@@ -66,17 +68,83 @@ class ProjectionHost {
     private fun register(registry: ProjectionSnapshot, result: Any?) {
         if (result == null || !registry.supports(result::class)) return
 
-        // A producer stays registered across value changes. Removing it on every update
-        // would briefly let a concurrent UI mistake an equal sibling for a replacement.
-        DisposableEffect(this, registry) {
-            onDispose { registrations.remove(registry) }
+        val composition = currentComposer.composition
+        val scope = rememberCoroutineScope()
+        DisposableEffect(this, composition, registry) {
+            onDispose {
+                val changes = pending[composition]
+                if (changes == null) {
+                    // A removal-only pass has no incoming publication to commit it.
+                    registrations.remove(registry)
+                } else {
+                    // Forget callbacks precede remember callbacks. A concurrent reader of
+                    // the old assignment must still be able to take a hold until commit.
+                    changes.remove(registry, registry.reference(scope))
+                }
+            }
         }
         val output = OutputIdentity(result)
-        val publication = remember(this, registry, output) {
-            Publication(registrations, registry, output)
+        val publication = remember(this, composition, registry, output) {
+            val changes = Snapshot.withoutReadObservation {
+                pending.getOrPut(composition) { Changes(composition) }
+            }
+            Publication(changes, registry, output)
         }
-        // All replacements and sibling swaps have applied before validation runs.
-        if (!publication.committed) SideEffect { registrations.validate(registry) }
+        // Report a conflict after Compose has installed all the disposal callbacks.
+        if (publication.waiting) SideEffect { publication.failure?.let { throw it } }
+    }
+
+    private inner class Changes(private val composition: ControlledComposition) {
+        private val outputs = mutableMapOf<ProjectionSnapshot, OutputIdentity?>()
+        private val holds = mutableListOf<ProjectionReference>()
+        private var remaining = 0
+
+        fun reserve() {
+            remaining++
+        }
+
+        fun remove(registry: ProjectionSnapshot, hold: ProjectionReference) {
+            outputs[registry] = null
+            holds += hold
+        }
+
+        // One reservation per new remember slot. Commit before any user SideEffect
+        // can observe an incomplete assignment or throw and strand the old holds.
+        fun finish(registry: ProjectionSnapshot, output: OutputIdentity?): Throwable? {
+            if (output != null) outputs[registry] = output
+            if (--remaining != 0) return null
+            if (pending[composition] === this) pending.remove(composition)
+            try {
+                if (outputs.isNotEmpty()) registrations.commit(outputs)
+            } catch (failure: Throwable) {
+                // A rejected assignment rolled back. Retired graphs still have to leave.
+                for ((owner, value) in outputs) if (value == null) registrations.remove(owner)
+                return failure
+            } finally {
+                holds.forEach { it.release() }
+            }
+            return null
+        }
+    }
+
+    private class Publication(
+        changes: Changes,
+        private val registry: ProjectionSnapshot,
+        private val output: OutputIdentity,
+    ) : RememberObserver {
+        private var batch: Changes? = changes.also { it.reserve() }
+        val waiting get() = batch != null
+        var failure: Throwable? = null
+            private set
+
+        override fun onRemembered() = finish(output)
+        override fun onAbandoned() = finish(null)
+        override fun onForgotten() = Unit
+
+        private fun finish(value: OutputIdentity?) {
+            failure = batch?.finish(registry, value)
+            batch = null
+        }
     }
 
     /** Renders a returned output using the registry recorded by its alignment. */
@@ -114,24 +182,6 @@ class ProjectionHost {
         }
         return frame
     }
-}
-
-// Commit alongside other remembered values, before SideEffects, never on an abandoned pass.
-private class Publication(
-    private val registrations: ProjectionRegistrations,
-    private val registry: ProjectionSnapshot,
-    private val output: OutputIdentity,
-) : RememberObserver {
-    var committed = false
-        private set
-
-    override fun onRemembered() {
-        registrations.publish(registry, output.value)
-        committed = true
-    }
-
-    override fun onForgotten() = Unit
-    override fun onAbandoned() = Unit
 }
 
 private class LastRendering {

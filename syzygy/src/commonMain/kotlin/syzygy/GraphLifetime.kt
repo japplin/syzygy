@@ -36,8 +36,16 @@ internal class GraphLifetime<Graph : Any>(
         } catch (failure: Throwable) {
             // Throwing from a Compose observer skips the remaining siblings and ancestors.
             // Explicit hold.close() still propagates directly to the caller.
-            cleanupContext[CoroutineExceptionHandler]?.handleException(cleanupContext, failure)
-                ?: failure.printStackTrace()
+            val handler = cleanupContext[CoroutineExceptionHandler]
+            if (handler != null) {
+                try {
+                    handler.handleException(cleanupContext, failure)
+                    return
+                } catch (reporting: Throwable) {
+                    failure.addSuppressed(reporting)
+                }
+            }
+            failure.printStackTrace()
         }
     }
 

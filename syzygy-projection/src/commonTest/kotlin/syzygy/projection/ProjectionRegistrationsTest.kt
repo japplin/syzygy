@@ -1,10 +1,17 @@
 package syzygy.projection
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.time.measureTime
 
 class ProjectionRegistrationsTest {
@@ -14,6 +21,12 @@ class ProjectionRegistrationsTest {
         ProjectionSnapshot(host, parent, emptyMap(), emptySet()) { AutoCloseable {} }
 
     private data class Model(var id: Int)
+
+    private fun ProjectionRegistrations.publish(registry: ProjectionSnapshot, value: Any): ProjectionRegistration? {
+        val output = OutputIdentity(value)
+        commit(mapOf(registry to output))
+        return find(output, registry, null)
+    }
 
     @Test
     fun identityWinsOverAnEqualPreviousOwnerAndSurvivesMutableHashCodes() {
@@ -28,8 +41,8 @@ class ProjectionRegistrationsTest {
         assertSame(right, entries.find(OutputIdentity(value), null, null)?.registry)
         entries.remove(right)
         assertNull(entries.find(identity, null, null))
-        entries.publish(left, value)
-        assertNull(entries.publish(left, value))
+        val renewed = entries.publish(left, value)
+        assertSame(renewed, entries.publish(left, value))
         assertSame(left, entries.find(identity, null, null)?.registry)
     }
 
@@ -66,6 +79,124 @@ class ProjectionRegistrationsTest {
         entries.remove(left)
         assertSame(sibling, entries.find(OutputIdentity(held), parent, original))
         assertNull(entries.find(OutputIdentity(held), parent, null))
+    }
+
+    @Test
+    fun threeWaySwapCommitsTogetherAndConflictsRollbackBothIndexes() {
+        val graphs = List(3) { graph() }
+        val outputs = List(3) { OutputIdentity(Model(it)) }
+        entries.commit(graphs.zip(outputs).toMap())
+        val rotated = outputs.drop(1) + outputs.first()
+        entries.commit(graphs.zip(rotated).toMap())
+        val held = rotated.map { checkNotNull(entries.find(it, null, null)) }
+        assertEquals(graphs, held.map { it.registry })
+
+        assertFailsWith<IllegalStateException> {
+            entries.commit(mapOf(graphs[0] to null, graphs[1] to rotated[2]))
+        }
+        for ((index, output) in rotated.withIndex()) {
+            assertSame(held[index], entries.find(output, null, null))
+            val equal = OutputIdentity((output.value as Model).copy())
+            assertSame(held[index], entries.find(equal, null, held[index]))
+        }
+    }
+
+    @Test
+    fun shuffledUpdatesAndRemovalsAgreeWithTheFinalAssignment() {
+        val random = Random(42)
+        val owners = List(16) { graph() }
+        val models = List(owners.size) { OutputIdentity(Model(it)) }
+        var previous = emptyMap<ProjectionSnapshot, OutputIdentity>()
+        repeat(100) {
+            val count = random.nextInt(owners.size + 1)
+            val next = owners.shuffled(random).take(count).zip(models.shuffled(random)).toMap()
+            val changes = owners.shuffled(random).filter { previous[it] != next[it] }.associateWith { next[it] }
+            entries.commit(changes)
+            for (model in models) {
+                val expected = next.entries.singleOrNull { it.value == model }?.key
+                assertSame(expected, entries.find(model, null, null)?.registry)
+                val copy = OutputIdentity((model.value as Model).copy())
+                assertSame(expected, entries.find(copy, null, null)?.registry)
+            }
+            previous = next
+        }
+    }
+
+    @Test
+    fun bulkEqualReplacementsShareOneSearchIndex() {
+        var comparisons = 0
+        var hashes = 0
+        class Value(val id: Int) {
+            override fun equals(other: Any?): Boolean {
+                comparisons++
+                return other is Value && id == other.id
+            }
+            override fun hashCode(): Int {
+                hashes++
+                return id
+            }
+        }
+        for (size in listOf(10, 100, 1_000)) {
+            val index = ProjectionRegistrations()
+            val original = List(size) { graph() to OutputIdentity(Value(it)) }
+            index.commit(original.toMap())
+            val held = original.map { checkNotNull(index.find(it.second, null, null)) }
+            val lookups = held.map { old -> derivedStateOf { index.find(old.output, null, old) } }
+            lookups.forEachIndexed { i, query -> assertSame(held[i], query.value) }
+            val next = List(size) { graph() to OutputIdentity(Value(it)) }
+            comparisons = 0
+            hashes = 0
+            index.commit(buildMap {
+                for ((owner, _) in original) put(owner, null)
+                putAll(next)
+            })
+            next.forEach { (owner, identity) -> assertSame(owner, index.find(identity, null, null)?.registry) }
+            assertEquals(0, hashes)
+            assertEquals(0, comparisons)
+            Snapshot.withMutableSnapshot {
+                lookups.forEachIndexed { i, query ->
+                    assertSame(next[i].first, query.value?.registry)
+                }
+            }
+            println("$size replacements, $comparisons equality checks and $hashes hashes")
+            assertTrue(comparisons <= size * 2)
+            assertTrue(hashes <= size * 3)
+        }
+    }
+
+    @Test
+    fun aCachedHitCannotHideANewlyEqualMutableSiblingInTheNextSnapshot() {
+        val old = checkNotNull(entries.publish(graph(), Model(1)))
+        entries.remove(old.registry)
+        val models = List(12) { Model(it) }
+        val owners = models.map { graph() }
+        entries.commit(owners.zip(models.map(::OutputIdentity)).toMap())
+        fun lookup() = Snapshot.withMutableSnapshot { entries.find(old.output, null, old) }
+        assertSame(owners[1], lookup()?.registry)
+        models[0].id = 1
+        assertFailsWith<IllegalStateException> { lookup() }
+    }
+
+    @Test
+    fun replacementBucketsCheckCollisionsAmbiguityAndChangingHashes() {
+        class Value(initial: Int) {
+            var id by mutableIntStateOf(initial)
+            override fun hashCode() = id % 2
+            override fun equals(other: Any?) = other is Value && id == other.id
+        }
+        val old = checkNotNull(entries.publish(graph(), Value(1)))
+        entries.remove(old.registry)
+        val models = List(12) { Value(it) }
+        val owners = models.map { graph() }
+        entries.commit(owners.zip(models.map(::OutputIdentity)).toMap())
+        fun lookup() = entries.find(old.output, null, old)?.registry
+        assertSame(owners[1], lookup())
+        models[2].id = 1
+        assertFailsWith<IllegalStateException> { lookup() }
+        models[1].id = 0
+        assertSame(owners[2], lookup())
+        entries.remove(owners[2])
+        assertNull(lookup())
     }
 
     @Test

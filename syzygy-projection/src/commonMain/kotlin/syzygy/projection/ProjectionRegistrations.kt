@@ -1,6 +1,10 @@
 package syzygy.projection
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 
 /** The hash must stay stable even if a model's contents change after registration. */
@@ -17,22 +21,36 @@ internal class ProjectionRegistration(val registry: ProjectionSnapshot, val outp
 internal class ProjectionRegistrations {
     private val byRegistry = mutableStateMapOf<ProjectionSnapshot, ProjectionRegistration>()
     private val byOutput = mutableStateMapOf<OutputIdentity, List<ProjectionRegistration>>()
+    private var replacements by mutableStateOf(replacementIndex())
 
-    // Change both indexes together so another composition cannot read a partial update.
-    fun publish(registry: ProjectionSnapshot, value: Any): ProjectionRegistration? =
+    // Never expose a partially applied swap. Validation runs against the final indexes
+    // inside the same snapshot, so a failed update leaves the last valid set intact.
+    fun commit(changes: Map<ProjectionSnapshot, OutputIdentity?>) {
         Snapshot.withMutableSnapshot {
-            val old = byRegistry[registry]
-            if (old?.output?.value === value) return@withMutableSnapshot null
-            if (old != null) unindex(old)
-            val output = OutputIdentity(value)
-            val registration = ProjectionRegistration(registry, output)
-            byRegistry[registry] = registration
-            val owners = byOutput[output]
-            byOutput[output] = if (owners == null) listOf(registration) else owners + registration
-            registration
+            for ((registry, output) in changes) {
+                if (output == null) unregister(registry) else put(registry, output)
+            }
+            for (registry in changes.keys) validate(registry)
+            replacements = replacementIndex()
         }
+    }
+
+    private fun put(registry: ProjectionSnapshot, output: OutputIdentity) {
+        val old = byRegistry[registry]
+        if (old?.output == output) return
+        if (old != null) unindex(old)
+        val registration = ProjectionRegistration(registry, output)
+        byRegistry[registry] = registration
+        val owners = byOutput[output]
+        byOutput[output] = if (owners == null) listOf(registration) else owners + registration
+    }
 
     fun remove(registry: ProjectionSnapshot) = Snapshot.withMutableSnapshot {
+        unregister(registry)
+        replacements = replacementIndex()
+    }
+
+    private fun unregister(registry: ProjectionSnapshot) {
         byRegistry.remove(registry)?.let(::unindex)
     }
 
@@ -42,7 +60,7 @@ internal class ProjectionRegistrations {
         if (owners.size == 1) byOutput.remove(output) else byOutput[output] = owners - registration
     }
 
-    fun validate(registry: ProjectionSnapshot) {
+    private fun validate(registry: ProjectionSnapshot) {
         val registration = byRegistry[registry] ?: return
         val output = registration.output
         val owners = byOutput.getValue(output)
@@ -72,8 +90,43 @@ internal class ProjectionRegistrations {
         }
 
         // Only a stale hosted value with no surviving producer needs an equality search.
+        val candidates = replacements?.value?.get(output.value::class)?.value
+        if (candidates != null && candidates.isCurrent()) {
+            val bucket = candidates.byHash[output.value.hashCode()]
+            if (bucket != null) {
+                replacement(bucket, output, parent)?.let { return it }
+            }
+            // An ordinary mutable model may have changed its hash without a snapshot write.
+        }
+        return replacement(byRegistry.values, output, parent)
+    }
+
+    // Build only on the slow path and hash only the requested type. A new assignment
+    // drops the cache and any old graph references.
+    private class Candidates(val byHash: Map<Int, List<ProjectionRegistration>>) {
+        // Reading derived state can advance a private snapshot ID between siblings.
+        // Use the global version as a conservative bound on the lifetime of a batch.
+        private val version = Snapshot.global { Snapshot.current.snapshotId }
+
+        fun isCurrent() = version == Snapshot.global { Snapshot.current.snapshotId }
+    }
+
+    // For small trees, scanning a few registrations avoids building two maps.
+    private fun replacementIndex() = if (byRegistry.size < 8) null else derivedStateOf {
+        byRegistry.values.groupBy { it.output.value::class }.mapValues { (_, entries) ->
+            derivedStateOf {
+                Candidates(entries.groupBy { it.output.value.hashCode() })
+            }
+        }
+    }
+
+    private fun replacement(
+        candidates: Collection<ProjectionRegistration>,
+        output: OutputIdentity,
+        parent: ProjectionSnapshot?,
+    ): ProjectionRegistration? {
         var replacement: OutputIdentity? = null
-        for (candidate in byRegistry.values) {
+        for (candidate in candidates) {
             if (parent != null && !candidate.registry.includes(parent)) continue
             if (!candidate.matches(output)) continue
             if (replacement != null && candidate.output != replacement) ambiguous(output)

@@ -1,5 +1,6 @@
 import org.jetbrains.kotlin.gradle.ExperimentalJsTestDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -13,6 +14,9 @@ group = "syzygy"
 version = libs.versions.syzygy.get()
 
 kotlin {
+    @OptIn(ExperimentalAbiValidation::class)
+    abiValidation()
+
     iosArm64()
     iosSimulatorArm64()
     wasmJs {

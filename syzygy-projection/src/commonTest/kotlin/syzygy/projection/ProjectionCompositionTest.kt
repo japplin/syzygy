@@ -57,9 +57,15 @@ class ProjectionCompositionTest {
     }
 
     @Test
-    fun lastRenderingReportsCloseFailureAndReleasesOtherGraphs() {
+    fun lastRenderingReportsCloseFailureAndReleasesOtherGraphs() = checkCloseFailure(throwOnReport = false)
+
+    @Test
+    fun throwingReporterDoesNotInterruptRenderingCleanup() = checkCloseFailure(throwOnReport = true)
+
+    private fun checkCloseFailure(throwOnReport: Boolean) {
         val host = ProjectionHost()
         val events = mutableListOf<String>()
+        val reportingFailure = IllegalStateException("reporter failed")
         val failures = mutableListOf<Throwable>()
         val failure = IllegalStateException("close failed")
         val projection = lazyOf(object : Projection<Row> {
@@ -68,7 +74,10 @@ class ProjectionCompositionTest {
         })
         val first = Row()
         val second = Row()
-        withComposition(CoroutineExceptionHandler { _, error -> failures.add(error) }) { ui ->
+        withComposition(CoroutineExceptionHandler { _, error ->
+            failures.add(error)
+            if (throwOnReport) throw reportingFailure
+        }) { ui ->
             withComposition { presentation ->
                 presentation.setContent {
                     val left = syzygy(createGraph = {
@@ -92,6 +101,7 @@ class ProjectionCompositionTest {
         }
         assertEquals(listOf("second", "first"), events)
         assertSame(failure, failures.single())
+        if (throwOnReport) assertSame(reportingFailure, failure.suppressedExceptions.single())
     }
 
     internal class Row

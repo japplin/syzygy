@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 class SampleAppLifetimeTest {
     @Test
-    fun abandonedFirstCompositionCancelsPresentation() = withComposition { composition ->
+    fun abandonedFirstCompositionCancelsPresentation() = withPresentation { composition ->
         lateinit var app: SampleApp
         val failure = assertFailsWith<IllegalStateException> {
             composition.setContent {
@@ -25,23 +25,23 @@ class SampleAppLifetimeTest {
     }
 
     @Test
-    fun removingTheRootCancelsPresentation() = withComposition { composition ->
+    fun removingTheRootCancelsPresentation() = withPresentation { composition ->
         lateinit var app: SampleApp
         composition.setContent { app = rememberSampleApp() }
         assertTrue(app.isActive)
         composition.setContent {}
         assertFalse(app.isActive)
     }
+}
 
-    private fun withComposition(test: (Composition) -> Unit) {
-        val recomposer = Recomposer(EmptyCoroutineContext)
-        val composition = Composition(NoOpApplier(), recomposer)
-        try {
-            test(composition)
-        } finally {
-            composition.dispose()
-            recomposer.cancel()
-        }
+internal fun withPresentation(test: (Composition) -> Unit) {
+    val recomposer = Recomposer(EmptyCoroutineContext)
+    val composition = Composition(NoOpApplier(), recomposer)
+    try {
+        test(composition)
+    } finally {
+        composition.dispose()
+        recomposer.cancel()
     }
 }
 

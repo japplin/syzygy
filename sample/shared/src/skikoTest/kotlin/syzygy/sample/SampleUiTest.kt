@@ -1,6 +1,7 @@
 package syzygy.sample
 
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
@@ -11,14 +12,36 @@ import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextRange
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import syzygy.projection.BackHost
 
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class SampleUiTest {
+    // Transform sends snapshot notifications on Main. Run those notifications on the
+    // same clock as layout and semantics, including when this class runs in isolation.
+    private val dispatcher = StandardTestDispatcher()
+    private val config = ComposeUiTestConfig(effectContext = dispatcher)
+
+    @BeforeTest
+    fun useTestClockForPresentation() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @AfterTest
+    fun restoreMain() {
+        Dispatchers.resetMain()
+    }
+
     @Test
-    fun backDiscardsTheDraftAndKeepsSettingsOpen() = runComposeUiTest {
+    fun backDiscardsTheDraftAndKeepsSettingsOpen() = runComposeUiTest(config) {
         val back = openRename()
         onNode(hasSetTextAction()).performTextReplacement("Draft")
         awaitText("Draft")
@@ -33,7 +56,7 @@ class SampleUiTest {
     }
 
     @Test
-    fun savedNameSurvivesBackToHome() = runComposeUiTest {
+    fun savedNameSurvivesBackToHome() = runComposeUiTest(config) {
         openRename()
         val field = onNode(hasSetTextAction())
         field.performClick()
@@ -64,7 +87,7 @@ class SampleUiTest {
         return back
     }
 
-    // The presentation runs in its own composition, outside the UI test clock.
+    // Wait for the presentation and UI compositions to agree.
     private fun ComposeUiTest.awaitText(text: String) {
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     }

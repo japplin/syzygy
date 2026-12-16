@@ -127,6 +127,25 @@ These tasks run without a device.
 | `:sample:shared:testAndroidHostTest` | Shared navigation and presentation tests on the Android host |
 | `:sample:assembleDebug` | `sample/build/outputs/apk/debug/sample-debug.apk` |
 
+Run the desktop UI class by itself to check that it works without any preceding
+presentation tests. The test clock drives both compositions.
+
+```sh
+./gradlew :sample:shared:desktopTest --tests '*SampleUiTest*' --rerun
+```
+
+The two library modules track Kotlin binary API dumps under `api/`. On a Mac
+with all targets available, check the Android, JVM, iOS and Wasm declarations
+against the checked-in baselines.
+
+```sh
+./gradlew :syzygy:checkKotlinAbi :syzygy-projection:checkKotlinAbi
+```
+
+For an intentional API revision, use the corresponding `updateKotlinAbi`
+tasks and review the dump diff. Keep the runtime contract tests as well.
+For example, a change to the handling of `Unit` could leave signatures unchanged.
+
 Run the shared suites on the Android host, in Chromium, or on the iOS simulator.
 Desktop, web, and iOS run the same [Compose UI tests](sample/shared/src/skikoTest/kotlin/syzygy/sample/SampleUiTest.kt)
 and [lifetime tests](sample/shared/src/skikoTest/kotlin/syzygy/sample/SampleAppLifetimeTest.kt).
@@ -155,8 +174,10 @@ under the corresponding module, such as
 Run the [consumer build](integration-tests) twice to check configuration
 cache reuse. To inspect exact lookup cost at 10, 100, and 1,000 active
 registrations, run the following JVM test. It reports median times for
-in-memory lookup and checks that the model's equality and hash functions
-are never called. Timings vary by machine and exclude Compose rendering.
+in-memory lookup and checks that exact matches never call model equality or
+hashing. A second test counts comparisons and hashes when replacing an entire
+set of producers with equal outputs. Timings vary by machine and exclude
+Compose rendering.
 
 ```sh
 ./gradlew :syzygy-projection:jvmTest --tests '*ProjectionRegistrationsTest*' --rerun --info

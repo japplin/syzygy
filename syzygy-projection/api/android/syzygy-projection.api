@@ -1,0 +1,71 @@
+public final class syzygy/projection/AndroidBackHostKt {
+	public static final fun AndroidBackHost (Lsyzygy/projection/BackHost;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class syzygy/projection/BackHost {
+	public static final field $stable I
+	public fun <init> ()V
+	public final fun Content (Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
+	public final fun dispatchBack ()Z
+	public final fun getCanHandleBack ()Z
+}
+
+public final class syzygy/projection/BackHostKt {
+	public static final fun BackOverlay (ILkotlin/jvm/functions/Function0;ZZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun BackScope (Lkotlin/jvm/functions/Function0;ZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+}
+
+public abstract interface annotation class syzygy/projection/ContributesProjection : java/lang/annotation/Annotation {
+	public abstract fun scope ()Ljava/lang/Class;
+}
+
+public final class syzygy/projection/LambdaTransition : syzygy/projection/ProjectionTransition {
+	public static final field $stable I
+	public fun <init> (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function2;)V
+	public final fun getBlock ()Lkotlin/jvm/functions/Function2;
+	public fun getOutputType ()Lkotlin/reflect/KClass;
+	public fun transform (Ljava/lang/Object;Ljava/lang/Object;)Landroidx/compose/animation/ContentTransform;
+}
+
+public abstract interface class syzygy/projection/Projection {
+	public abstract fun project (Ljava/lang/Object;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;I)V
+}
+
+public abstract class syzygy/projection/Projection$DefaultBindingMirror {
+	public static final field $stable I
+	public final fun defaultBinding ()Lsyzygy/projection/Projection;
+}
+
+public final class syzygy/projection/ProjectionHost {
+	public static final field $stable I
+	public fun <init> ()V
+	public final fun Project (Ljava/lang/Object;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class syzygy/projection/ProjectionKt {
+	public static final fun Project (Ljava/lang/Object;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+	public static final fun getLocalProjectionActive ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+}
+
+public abstract interface class syzygy/projection/ProjectionRegistry : syzygy/AlignmentStrategy {
+	public fun align (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Ljava/lang/Object;
+	public abstract fun getProjectionHost ()Lsyzygy/projection/ProjectionHost;
+	public fun getProjectionTransitions ()Ljava/util/Set;
+	public abstract fun getProjections ()Ljava/util/Map;
+}
+
+public final class syzygy/projection/ProjectionRegistry$DefaultImpls {
+	public static fun align (Lsyzygy/projection/ProjectionRegistry;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Ljava/lang/Object;
+	public static fun getProjectionTransitions (Lsyzygy/projection/ProjectionRegistry;)Ljava/util/Set;
+}
+
+public abstract interface class syzygy/projection/ProjectionTransition {
+	public abstract fun getOutputType ()Lkotlin/reflect/KClass;
+	public abstract fun transform (Ljava/lang/Object;Ljava/lang/Object;)Landroidx/compose/animation/ContentTransform;
+}
+
+public abstract class syzygy/projection/ProjectionTransition$DefaultBindingMirror {
+	public static final field $stable I
+	public final fun defaultBinding ()Lsyzygy/projection/ProjectionTransition;
+}
+

@@ -247,14 +247,23 @@ class ProjectionResolutionTest {
     }
 
     @Test
-    fun plainNestedStateFollowsReplacementEvenWhenTheParentComparesEqual() = transformTest {
+    fun plainNestedStateFollowsReplacementEvenWhenTheParentComparesEqual() =
+        checkNestedReplacement(initiallyVisible = true)
+
+    @Test
+    fun hiddenChildFirstRendersAfterEqualReplacement() = checkNestedReplacement(initiallyVisible = false)
+
+    private fun checkNestedReplacement(initiallyVisible: Boolean) = transformTest {
+        var visible by mutableStateOf(initiallyVisible)
         data class Panel(val row: Row)
         val host = ProjectionHost()
         val rendered = mutableListOf<String>()
         val closed = mutableListOf<String>()
         val panel = object : Projection<Panel> {
             @Composable
-            override fun project(output: Panel, modifier: Modifier) = Project(output.row)
+            override fun project(output: Panel, modifier: Modifier) {
+                if (visible) Project(output.row)
+            }
         }
         var visit by mutableStateOf("first")
         val presentation = transform<Panel?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
@@ -273,10 +282,12 @@ class ProjectionResolutionTest {
 
         advance()
         val first = checkNotNull(presentation.value)
-        assertEquals("first", rendered.last())
+        if (initiallyVisible) assertEquals("first", rendered.last()) else assertTrue(rendered.isEmpty())
         visit = "second"
         advance()
         assertSame(first, presentation.value)
+        visible = true
+        advance()
         assertEquals("second", rendered.last())
         assertEquals(listOf("first"), closed)
     }

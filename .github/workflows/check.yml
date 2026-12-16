@@ -45,13 +45,15 @@ jobs:
 
       - name: Test runtime, compiler, Gradle plugin and external consumer
         if: matrix.suite == 'JVM and Android host'
+        shell: bash
         run: |
           ./gradlew :syzygy:jvmTest :syzygy-projection:jvmTest \
             :syzygy-compiler:test :syzygy-gradle-plugin:check \
             :syzygy:testAndroidHostTest :syzygy-projection:testAndroidHostTest \
             :sample:shared:testAndroidHostTest :sample:assembleDebug :sample:assembleDebugAndroidTest
-          ./gradlew -p integration-tests test --configuration-cache
-          ./gradlew -p integration-tests test --configuration-cache
+          ./gradlew -p integration-tests test --configuration-cache --console=plain
+          ./gradlew -p integration-tests test --configuration-cache --console=plain | tee "$RUNNER_TEMP/consumer.log"
+          grep -F 'Configuration cache entry reused.' "$RUNNER_TEMP/consumer.log"
 
       - name: Enable hardware acceleration for the test runner
         if: matrix.suite == 'Android emulator'
@@ -74,6 +76,8 @@ jobs:
       - name: Test desktop and iOS simulator and compile the iOS device consumer
         if: matrix.suite == 'iOS and desktop'
         run: |
+          ./gradlew :syzygy:checkKotlinAbi :syzygy-projection:checkKotlinAbi
+          ./gradlew :sample:shared:desktopTest --tests '*SampleUiTest*' --rerun
           ./gradlew :sample:shared:desktopTest :syzygy:iosSimulatorArm64Test \
             :syzygy-projection:iosSimulatorArm64Test :sample:shared:iosSimulatorArm64Test
           ./gradlew -p integration-tests :app:compileKotlinIosArm64 :app:iosSimulatorArm64Test --configuration-cache

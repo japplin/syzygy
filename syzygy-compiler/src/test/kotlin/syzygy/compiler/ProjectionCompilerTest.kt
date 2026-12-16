@@ -27,6 +27,15 @@ class ProjectionCompilerTest {
     }
 
     @Test
+    fun enumEntryWithItsOwnRuntimeClassWarnsAtTheProjection() {
+        compile("EnumState", checkMessages = { log ->
+            val warning = log.lines().single { "@ContributesProjection:" in it }
+            assertTrue(log, "EnumState.kt" in warning && "warning:" in warning)
+            assertTrue(log, "Mode.Custom" in warning && "Mode.Default" !in warning)
+        })
+    }
+
+    @Test
     fun memberAndLocalFunctionsHaveSourceDiagnostics() {
         compile("Nested", errors = listOf("top-level functions", "Move Nested", "Move Local"))
     }
@@ -44,6 +53,7 @@ class ProjectionCompilerTest {
         dependencies: List<File> = emptyList(),
         common: Boolean = false,
         errors: List<String> = emptyList(),
+        checkMessages: (String) -> Unit = {},
     ): File {
         val output = temp.newFolder(name)
         val source = temp.newFile("$name.kt")
@@ -70,6 +80,7 @@ class ProjectionCompilerTest {
         val log = messages.toString()
         assertEquals(log, if (errors.isEmpty()) ExitCode.OK else ExitCode.COMPILATION_ERROR, result)
         errors.forEach { message -> assertTrue(log, log.contains(message)) }
+        checkMessages(log)
         return output
     }
 }

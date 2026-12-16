@@ -1,0 +1,32 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <syzygy:syzygy>
+abstract interface syzygy/AlignmentStrategy { // syzygy/AlignmentStrategy|null[0]
+    abstract fun <#A1: kotlin/Any?> align(kotlin/Function0<kotlin/AutoCloseable>, kotlin/Function2<androidx.compose.runtime/Composer, kotlin/Int, #A1>, androidx.compose.runtime/Composer?, kotlin/Int): #A1 // syzygy/AlignmentStrategy.align|align(kotlin.Function0<kotlin.AutoCloseable>;kotlin.Function2<androidx.compose.runtime.Composer,kotlin.Int,0:0>;androidx.compose.runtime.Composer?;kotlin.Int){0§<kotlin.Any?>}[0]
+}
+
+final class <#A: kotlin/Any> syzygy/GraphLifetime : androidx.compose.runtime.retain/RetainObserver { // syzygy/GraphLifetime|null[0]
+    constructor <init>(#A, syzygy/GraphLifetime<*>?, kotlin.coroutines/CoroutineContext) // syzygy/GraphLifetime.<init>|<init>(1:0;syzygy.GraphLifetime<*>?;kotlin.coroutines.CoroutineContext){}[0]
+
+    final val graph // syzygy/GraphLifetime.graph|{}graph[0]
+        final fun <get-graph>(): #A // syzygy/GraphLifetime.graph.<get-graph>|<get-graph>(){}[0]
+    final val retainGraph // syzygy/GraphLifetime.retainGraph|{}retainGraph[0]
+        final fun <get-retainGraph>(): kotlin/Function0<kotlin/AutoCloseable> // syzygy/GraphLifetime.retainGraph.<get-retainGraph>|<get-retainGraph>(){}[0]
+
+    final fun onEnteredComposition() // syzygy/GraphLifetime.onEnteredComposition|onEnteredComposition(){}[0]
+    final fun onExitedComposition() // syzygy/GraphLifetime.onExitedComposition|onExitedComposition(){}[0]
+    final fun onRetained() // syzygy/GraphLifetime.onRetained|onRetained(){}[0]
+    final fun onRetired() // syzygy/GraphLifetime.onRetired|onRetired(){}[0]
+    final fun onUnused() // syzygy/GraphLifetime.onUnused|onUnused(){}[0]
+}
+
+final val syzygy/LocalGraphLifetime // syzygy/LocalGraphLifetime|{}LocalGraphLifetime[0]
+    final fun <get-LocalGraphLifetime>(): androidx.compose.runtime/ProvidableCompositionLocal<syzygy/GraphLifetime<*>?> // syzygy/LocalGraphLifetime.<get-LocalGraphLifetime>|<get-LocalGraphLifetime>(){}[0]
+
+final fun <#A: kotlin/Any, #B: kotlin/Any?> syzygy/syzygy(kotlin/Any?, kotlin/Function0<#A>, kotlin/Function3<#A, androidx.compose.runtime/Composer, kotlin/Int, #B>, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int): #B // syzygy/syzygy|syzygy(kotlin.Any?;kotlin.Function0<0:0>;kotlin.Function3<0:0,androidx.compose.runtime.Composer,kotlin.Int,0:1>;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){0§<kotlin.Any>;1§<kotlin.Any?>}[0]
+final fun <#A: kotlin/Any> syzygy/retainGraph(kotlin/Any?, syzygy/GraphLifetime<*>?, kotlin/Function0<#A>, androidx.compose.runtime/Composer?, kotlin/Int): syzygy/GraphLifetime<#A> // syzygy/retainGraph|retainGraph(kotlin.Any?;syzygy.GraphLifetime<*>?;kotlin.Function0<0:0>;androidx.compose.runtime.Composer?;kotlin.Int){0§<kotlin.Any>}[0]

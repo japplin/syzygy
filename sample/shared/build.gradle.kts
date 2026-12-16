@@ -60,6 +60,7 @@ kotlin {
         }
         getByName("skikoTest").dependencies {
             implementation(libs.compose.multiplatform.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
         getByName("desktopMain").dependencies {
             implementation(libs.kotlinx.coroutines.swing)

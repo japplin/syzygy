@@ -118,6 +118,9 @@ The state is required. Omit the modifier for UI such as a dialog. For graph
 dependencies, declare Kotlin context parameters such as
 `context(imageLoader: ImageLoader)`. Metro supplies them when the projection
 first renders. A sealed state gets an entry for each concrete subtype.
+Projection lookup uses the exact runtime class. An enum entry with its own
+method override can have a separate class. Move that logic to the enum
+or wrap it in a state class so all entries use the same projection key.
 
 You can also implement `Projection<T>` by hand. A graph exposes
 `Map<KClass<*>, Lazy<Projection<*>>>`. Presentation checks the keys, and the UI

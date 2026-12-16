@@ -140,11 +140,13 @@ internal class ProjectionSnapshot(
     fun KeepOpen() {
         // Acquire before calling the renderer and release even if Compose abandons this pass.
         val scope = rememberCoroutineScope()
-        remember(this) { ProjectionReference(retainGraph(), scope) }
+        remember(this) { reference(scope) }
     }
+
+    fun reference(scope: CoroutineScope) = ProjectionReference(retainGraph(), scope)
 }
 
-private class ProjectionReference(
+internal class ProjectionReference(
     private val reference: AutoCloseable,
     private val scope: CoroutineScope,
 ) : RememberObserver {
@@ -152,13 +154,22 @@ private class ProjectionReference(
     override fun onForgotten() = release()
     override fun onAbandoned() = release()
 
-    private fun release() {
+    fun release() {
         try {
             reference.close()
         } catch (failure: Throwable) {
             // The UI can be the final owner. Let Compose finish disposing its other holds.
             val context = scope.coroutineContext
-            context[CoroutineExceptionHandler]?.handleException(context, failure) ?: failure.printStackTrace()
+            val handler = context[CoroutineExceptionHandler]
+            if (handler != null) {
+                try {
+                    handler.handleException(context, failure)
+                    return
+                } catch (reporting: Throwable) {
+                    failure.addSuppressed(reporting)
+                }
+            }
+            failure.printStackTrace()
         }
     }
 }

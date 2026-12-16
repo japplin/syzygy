@@ -1,0 +1,87 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <syzygy:syzygy-projection>
+open annotation class syzygy.projection/ContributesProjection : kotlin/Annotation { // syzygy.projection/ContributesProjection|null[0]
+    constructor <init>(kotlin.reflect/KClass<*>) // syzygy.projection/ContributesProjection.<init>|<init>(kotlin.reflect.KClass<*>){}[0]
+
+    final val scope // syzygy.projection/ContributesProjection.scope|{}scope[0]
+        final fun <get-scope>(): kotlin.reflect/KClass<*> // syzygy.projection/ContributesProjection.scope.<get-scope>|<get-scope>(){}[0]
+}
+
+abstract interface <#A: kotlin/Any> syzygy.projection/Projection { // syzygy.projection/Projection|null[0]
+    abstract fun project(#A, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer?, kotlin/Int) // syzygy.projection/Projection.project|project(1:0;androidx.compose.ui.Modifier;androidx.compose.runtime.Composer?;kotlin.Int){}[0]
+
+    abstract class DefaultBindingMirror { // syzygy.projection/Projection.DefaultBindingMirror|null[0]
+        final fun defaultBinding(): syzygy.projection/Projection<*> // syzygy.projection/Projection.DefaultBindingMirror.defaultBinding|defaultBinding(){}[0]
+    }
+}
+
+abstract interface <#A: kotlin/Any> syzygy.projection/ProjectionTransition { // syzygy.projection/ProjectionTransition|null[0]
+    abstract val outputType // syzygy.projection/ProjectionTransition.outputType|{}outputType[0]
+        abstract fun <get-outputType>(): kotlin.reflect/KClass<#A> // syzygy.projection/ProjectionTransition.outputType.<get-outputType>|<get-outputType>(){}[0]
+
+    abstract fun transform(#A, #A): androidx.compose.animation/ContentTransform? // syzygy.projection/ProjectionTransition.transform|transform(1:0;1:0){}[0]
+
+    abstract class DefaultBindingMirror { // syzygy.projection/ProjectionTransition.DefaultBindingMirror|null[0]
+        final fun defaultBinding(): syzygy.projection/ProjectionTransition<*> // syzygy.projection/ProjectionTransition.DefaultBindingMirror.defaultBinding|defaultBinding(){}[0]
+    }
+}
+
+abstract interface syzygy.projection/ProjectionRegistry : syzygy/AlignmentStrategy { // syzygy.projection/ProjectionRegistry|null[0]
+    abstract val projectionHost // syzygy.projection/ProjectionRegistry.projectionHost|{}projectionHost[0]
+        abstract fun <get-projectionHost>(): syzygy.projection/ProjectionHost // syzygy.projection/ProjectionRegistry.projectionHost.<get-projectionHost>|<get-projectionHost>(){}[0]
+    abstract val projections // syzygy.projection/ProjectionRegistry.projections|{}projections[0]
+        abstract fun <get-projections>(): kotlin.collections/Map<kotlin.reflect/KClass<*>, kotlin/Lazy<syzygy.projection/Projection<*>>> // syzygy.projection/ProjectionRegistry.projections.<get-projections>|<get-projections>(){}[0]
+    open val projectionTransitions // syzygy.projection/ProjectionRegistry.projectionTransitions|{}projectionTransitions[0]
+        open fun <get-projectionTransitions>(): kotlin.collections/Set<syzygy.projection/ProjectionTransition<*>> // syzygy.projection/ProjectionRegistry.projectionTransitions.<get-projectionTransitions>|<get-projectionTransitions>(){}[0]
+
+    open fun <#A1: kotlin/Any?> align(kotlin/Function0<kotlin/AutoCloseable>, kotlin/Function2<androidx.compose.runtime/Composer, kotlin/Int, #A1>, androidx.compose.runtime/Composer?, kotlin/Int): #A1 // syzygy.projection/ProjectionRegistry.align|align(kotlin.Function0<kotlin.AutoCloseable>;kotlin.Function2<androidx.compose.runtime.Composer,kotlin.Int,0:0>;androidx.compose.runtime.Composer?;kotlin.Int){0§<kotlin.Any?>}[0]
+}
+
+final class <#A: kotlin/Any> syzygy.projection/LambdaTransition : syzygy.projection/ProjectionTransition<#A> { // syzygy.projection/LambdaTransition|null[0]
+    constructor <init>(kotlin.reflect/KClass<#A>, kotlin/Function2<#A, #A, androidx.compose.animation/ContentTransform?>) // syzygy.projection/LambdaTransition.<init>|<init>(kotlin.reflect.KClass<1:0>;kotlin.Function2<1:0,1:0,androidx.compose.animation.ContentTransform?>){}[0]
+
+    final val block // syzygy.projection/LambdaTransition.block|{}block[0]
+        final fun <get-block>(): kotlin/Function2<#A, #A, androidx.compose.animation/ContentTransform?> // syzygy.projection/LambdaTransition.block.<get-block>|<get-block>(){}[0]
+    final val outputType // syzygy.projection/LambdaTransition.outputType|{}outputType[0]
+        final fun <get-outputType>(): kotlin.reflect/KClass<#A> // syzygy.projection/LambdaTransition.outputType.<get-outputType>|<get-outputType>(){}[0]
+
+    final fun transform(#A, #A): androidx.compose.animation/ContentTransform? // syzygy.projection/LambdaTransition.transform|transform(1:0;1:0){}[0]
+}
+
+final class syzygy.projection/BackHost { // syzygy.projection/BackHost|null[0]
+    constructor <init>() // syzygy.projection/BackHost.<init>|<init>(){}[0]
+
+    final val canHandleBack // syzygy.projection/BackHost.canHandleBack|{}canHandleBack[0]
+        final fun <get-canHandleBack>(): kotlin/Boolean // syzygy.projection/BackHost.canHandleBack.<get-canHandleBack>|<get-canHandleBack>(){}[0]
+
+    final fun Content(kotlin/Function2<androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>, androidx.compose.runtime/Composer?, kotlin/Int) // syzygy.projection/BackHost.Content|Content(kotlin.Function2<androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>;androidx.compose.runtime.Composer?;kotlin.Int){}[0]
+    final fun dispatchBack(): kotlin/Boolean // syzygy.projection/BackHost.dispatchBack|dispatchBack(){}[0]
+}
+
+final class syzygy.projection/ProjectionHost { // syzygy.projection/ProjectionHost|null[0]
+    constructor <init>() // syzygy.projection/ProjectionHost.<init>|<init>(){}[0]
+
+    final fun Project(kotlin/Any, androidx.compose.ui/Modifier?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // syzygy.projection/ProjectionHost.Project|Project(kotlin.Any;androidx.compose.ui.Modifier?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+}
+
+final val syzygy.projection/LocalProjectionActive // syzygy.projection/LocalProjectionActive|{}LocalProjectionActive[0]
+    final fun <get-LocalProjectionActive>(): androidx.compose.runtime/ProvidableCompositionLocal<kotlin/Boolean> // syzygy.projection/LocalProjectionActive.<get-LocalProjectionActive>|<get-LocalProjectionActive>(){}[0]
+final val syzygy.projection/syzygy_projection_BackHost$stableprop // syzygy.projection/syzygy_projection_BackHost$stableprop|#static{}syzygy_projection_BackHost$stableprop[0]
+final val syzygy.projection/syzygy_projection_ProjectionHost$stableprop // syzygy.projection/syzygy_projection_ProjectionHost$stableprop|#static{}syzygy_projection_ProjectionHost$stableprop[0]
+final val syzygy.projection/syzygy_projection_ProjectionTransition_DefaultBindingMirror$stableprop // syzygy.projection/syzygy_projection_ProjectionTransition_DefaultBindingMirror$stableprop|#static{}syzygy_projection_ProjectionTransition_DefaultBindingMirror$stableprop[0]
+final val syzygy.projection/syzygy_projection_Projection_DefaultBindingMirror$stableprop // syzygy.projection/syzygy_projection_Projection_DefaultBindingMirror$stableprop|#static{}syzygy_projection_Projection_DefaultBindingMirror$stableprop[0]
+
+final fun syzygy.projection/BackOverlay(kotlin/Int, kotlin/Function0<kotlin/Unit>?, kotlin/Boolean, kotlin/Boolean, kotlin/Function2<androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // syzygy.projection/BackOverlay|BackOverlay(kotlin.Int;kotlin.Function0<kotlin.Unit>?;kotlin.Boolean;kotlin.Boolean;kotlin.Function2<androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun syzygy.projection/BackScope(kotlin/Function0<kotlin/Unit>?, kotlin/Boolean, kotlin/Function2<androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // syzygy.projection/BackScope|BackScope(kotlin.Function0<kotlin.Unit>?;kotlin.Boolean;kotlin.Function2<androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun syzygy.projection/Project(kotlin/Any, androidx.compose.ui/Modifier?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // syzygy.projection/Project|Project(kotlin.Any;androidx.compose.ui.Modifier?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun syzygy.projection/syzygy_projection_BackHost$stableprop_getter(): kotlin/Int // syzygy.projection/syzygy_projection_BackHost$stableprop_getter|syzygy_projection_BackHost$stableprop_getter(){}[0]
+final fun syzygy.projection/syzygy_projection_ProjectionHost$stableprop_getter(): kotlin/Int // syzygy.projection/syzygy_projection_ProjectionHost$stableprop_getter|syzygy_projection_ProjectionHost$stableprop_getter(){}[0]
+final fun syzygy.projection/syzygy_projection_ProjectionTransition_DefaultBindingMirror$stableprop_getter(): kotlin/Int // syzygy.projection/syzygy_projection_ProjectionTransition_DefaultBindingMirror$stableprop_getter|syzygy_projection_ProjectionTransition_DefaultBindingMirror$stableprop_getter(){}[0]
+final fun syzygy.projection/syzygy_projection_Projection_DefaultBindingMirror$stableprop_getter(): kotlin/Int // syzygy.projection/syzygy_projection_Projection_DefaultBindingMirror$stableprop_getter|syzygy_projection_Projection_DefaultBindingMirror$stableprop_getter(){}[0]
+final inline fun <#A: reified kotlin/Any> syzygy.projection/projectionTransition(noinline kotlin/Function2<#A, #A, androidx.compose.animation/ContentTransform?>): syzygy.projection/ProjectionTransition<#A> // syzygy.projection/projectionTransition|projectionTransition(kotlin.Function2<0:0,0:0,androidx.compose.animation.ContentTransform?>){0§<kotlin.Any>}[0]
