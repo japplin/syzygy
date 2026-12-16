@@ -5,7 +5,13 @@ plugins {
     id("syzygy")
 }
 
-kotlin { jvm() }
+kotlin {
+    jvm()
+    iosArm64()
+    iosSimulatorArm64()
+    wasmJs { browser() }
+}
 
 check(configurations["commonMainImplementation"].dependencies.count { it.name == "syzygy-projection" } == 1)
 check(configurations["jvmMainImplementation"].dependencies.none { it.name == "syzygy-projection" })
+check(configurations["wasmJsMainImplementation"].dependencies.none { it.name == "syzygy-projection" })

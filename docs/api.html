@@ -70,17 +70,18 @@
         <figure class="snippet">
           <figcaption>syzygy</figcaption>
           <pre tabindex="0"><code class="kotlin">@Composable
-inline fun &lt;Graph : Any, Result&gt; syzygy(
+fun &lt;Graph : Any, Result&gt; syzygy(
     key: Any? = Unit,
-    noinline createGraph: () -&gt; Graph,
-    crossinline content: @Composable (Graph) -&gt; Result,
+    createGraph: () -&gt; Graph,
+    content: @Composable (Graph) -&gt; Result,
 ): Result</code></pre>
         </figure>
         <ul>
           <li><code>key</code> identifies the Syzygy at this call site under its parent. Changing the key or replacing the parent starts a new Syzygy and resets its descendants.</li>
           <li><code>createGraph</code> runs once for each new Syzygy and transfers ownership of the graph to it. Changes to the lambda alone have no effect on an existing graph. Supply a fresh graph whenever the factory runs.</li>
-          <li><code>content</code> can recompose with the same graph. Its result can be any type, including a nullable state.</li>
+          <li><code>content</code> can recompose with the same graph. Return the presenter state directly. A <code>null</code> result is valid. Returning <code>Unit</code> throws <code>IllegalStateException</code> because the block could recompose independently and leave the caller’s state stale.</li>
         </ul>
+        <p>When <a href="sample.html#run">Compose Hot Reload</a> is active, each root Syzygy requests a presentation update after a successful reload. This lets presenter edits reach the UI even when the presenter’s inputs stay the same. Existing graphs keep their dependencies.</p>
         <p>Graphs can optionally implement <a href="#alignment-strategy">AlignmentStrategy</a>. Syzygy handles <code>AutoCloseable</code> and Metro’s <code>SuspendCloseableGraph</code> on retirement. Read about <a href="guide.html#lifetime">cleanup order and failures</a>.</p>
       </section>
       <section id="alignment-strategy">
@@ -254,7 +255,7 @@ fun BackOverlay(
         <p>Use the layout’s draw order. Higher <code>order</code> wins, with the latest registration first on ties. If neither a descendant nor the callback handles Back, a modal overlay consumes it. Set <code>modal = false</code> to allow fallback. Inactive or outgoing layers are skipped.</p>
         <p>Navigation remains application code. The <a href="sample.html#rename">sample dialog</a> uses the presenter’s dismiss callback as its Back action.</p>
       </section>
-      <a class="next" href="sample.html">Walk through the Android sample <span class="arrow" aria-hidden="true">→</span></a>
+      <a class="next" href="sample.html">Walk through the Compose Multiplatform sample <span class="arrow" aria-hidden="true">→</span></a>
     </article>
   </main>
   <footer>

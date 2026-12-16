@@ -7,10 +7,13 @@ import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import dev.zacsweers.metro.DefaultBinding
 import kotlin.reflect.KClass
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import syzygy.AlignmentStrategy
 
 /** Renders an output in the UI composition. */
@@ -63,9 +66,6 @@ internal fun ProjectOutput(output: Any, modifier: Modifier, host: ProjectionHost
 internal class ProjectionFrame(private val value: Any, val registry: ProjectionSnapshot) {
     @Suppress("UNCHECKED_CAST")
     private val type = value::class as KClass<Any>
-    private val projection = checkNotNull(registry.find(type)) {
-        "The current graph has no projection for ${type.simpleName}."
-    }
     private val transition = registry.findTransition(type)
     val hasTransition: Boolean get() = transition != null
 
@@ -74,8 +74,12 @@ internal class ProjectionFrame(private val value: Any, val registry: ProjectionS
 
     @Composable
     fun Render(active: Boolean, modifier: Modifier) = key(registry) {
-        // Dispose effects before releasing this rendering's hold, even without an animation.
+        // Metro can construct graph dependencies inside Lazy.value. Hold the graph through
+        // initialization as well as rendering, and dispose effects before releasing it.
         registry.KeepOpen()
+        val projection = checkNotNull(registry.find(type)) {
+            "The current graph has no projection for ${type.simpleName}."
+        }
         CompositionLocalProvider(
             LocalRendering provides registry,
             LocalProjectionActive provides (active && LocalProjectionActive.current),
@@ -135,12 +139,26 @@ internal class ProjectionSnapshot(
     @Composable
     fun KeepOpen() {
         // Acquire before calling the renderer and release even if Compose abandons this pass.
-        remember(this) { ProjectionReference(retainGraph()) }
+        val scope = rememberCoroutineScope()
+        remember(this) { ProjectionReference(retainGraph(), scope) }
     }
 }
 
-private class ProjectionReference(private val reference: AutoCloseable) : RememberObserver {
+private class ProjectionReference(
+    private val reference: AutoCloseable,
+    private val scope: CoroutineScope,
+) : RememberObserver {
     override fun onRemembered() = Unit
-    override fun onForgotten() = reference.close()
-    override fun onAbandoned() = reference.close()
+    override fun onForgotten() = release()
+    override fun onAbandoned() = release()
+
+    private fun release() {
+        try {
+            reference.close()
+        } catch (failure: Throwable) {
+            // The UI can be the final owner. Let Compose finish disposing its other holds.
+            val context = scope.coroutineContext
+            context[CoroutineExceptionHandler]?.handleException(context, failure) ?: failure.printStackTrace()
+        }
+    }
 }

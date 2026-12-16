@@ -5,6 +5,7 @@ import dev.zacsweers.metro.ExperimentalMetroApi
 import dev.zacsweers.metro.ExperimentalMetroCoroutinesApi
 import dev.zacsweers.metro.SuspendCloseableGraph
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -25,9 +26,20 @@ internal class GraphLifetime<Graph : Any>(
 
     override fun onExitedComposition() = Unit
 
-    override fun onRetired() = lifetime.release()
+    override fun onRetired() = releaseFromComposition()
 
-    override fun onUnused() = lifetime.release()
+    override fun onUnused() = releaseFromComposition()
+
+    private fun releaseFromComposition() {
+        try {
+            lifetime.release()
+        } catch (failure: Throwable) {
+            // Throwing from a Compose observer skips the remaining siblings and ancestors.
+            // Explicit hold.close() still propagates directly to the caller.
+            cleanupContext[CoroutineExceptionHandler]?.handleException(cleanupContext, failure)
+                ?: failure.printStackTrace()
+        }
+    }
 
     private fun close() {
         if (graph is SuspendCloseableGraph) {

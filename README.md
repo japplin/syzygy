@@ -2,13 +2,17 @@
 
 <img src="docs/assets/syzygy-logo.svg" align="right" width="128" alt="A solar eclipse seen from Earth.">
 
-In astronomy, a *syzygy* ([SIZ-uh-jee][pronunciation]) is the alignment
-of three or more celestial bodies.
+When you navigate away from Home, its timer should stop immediately. Its UI
+still needs its dependencies until the crossfade ends. Syzygy lets the
+presenter stop, keeps the outgoing UI's graph open through its last frame,
+and lets the next screen start right away.
 
 A **Syzygy** is a composable scope that aligns the lifetimes of a dependency
 graph, presentation, UI, and any [additional participating dimensions](#extending-the-alignment).
+In astronomy, a *syzygy* ([SIZ-uh-jee][pronunciation]) is the alignment
+of three or more celestial bodies.
 
-[Get started][guide] · [API reference][api] · [Android walkthrough][sample] · [Build and test](BUILDING.md)
+[Get started][guide] · [API reference][api] · [Sample walkthrough][sample] · [Build and test](BUILDING.md)
 
 ## Three trees. One Syzygy.
 
@@ -37,7 +41,7 @@ Syzygy and its own graph instance.
 ## Create a Syzygy
 
 Call `syzygy` in a composable presenter. The call establishes the alignment
-and returns the result of the block. In the [Android sample](sample), the
+and returns the result of the block. In the [shared sample](sample/shared), the
 Home presenter returns plain Kotlin state.
 
 ```kotlin
@@ -60,8 +64,9 @@ The timer ticks every second. The presenter recomposes with the same graph.
   its descendants and ordinary Compose `remember` values.
 - **`createGraph`** runs once for each new Syzygy. The factory transfers ownership
   of the graph. A different factory or captured input alone leaves the graph intact.
-- **`content`** receives the graph and returns any result. A parent presenter
-  can include a child's result directly in its state.
+- **`content`** receives the graph and returns presenter state directly. The
+  state can be nullable. Returning `Unit` throws `IllegalStateException` because
+  the block could recompose without updating its caller.
 
 The app owns navigation. The sample uses a [visit stack][navigator] to decide
 which presenter runs and a distinct key for each visit.
@@ -69,7 +74,8 @@ which presenter runs and a distinct key for each visit.
 ## Choose a module
 
 Core aligns the dependency graph and presentation trees. The projection
-module extends that alignment to the UI tree. Both target Android and JVM.
+module extends that alignment to the UI tree. Both support Compose Multiplatform
+on Android, iOS, desktop JVM, and the web (WebAssembly).
 Choose one setup for each module in this checkout.
 
 | Gradle setup | What it provides |
@@ -121,7 +127,7 @@ initializes only the entries it renders.
 
 With projections, the application creates one `ProjectionHost` for the tree.
 The [root graph factory][graphs] binds it into the dependency graph. All
-child registries share that host. The Activity uses it to render the root.
+child registries share that host. The UI uses it to render the root.
 
 **Presentation** runs in its own composition. The [sample's transform][presentation]
 receives the root factory and publishes a `State<AppUiState?>`.
@@ -134,16 +140,18 @@ transform<AppUiState?>(initialValue = null, scope = scope, dispatcher = dispatch
 }
 ```
 
-**Rendering** runs in the [Activity's UI composition][app].
+**Rendering** runs in a separate [Compose UI composition][app] on each platform.
+Read the latest state and render it through the same host.
 
 ```kotlin
-setContent {
-    AndroidBackHost {
-        val state by presentation
-        state?.let { app.projectionHost.Project(it) }
-    }
+back.Content {
+    presentation.value?.let { state -> host.Project(state) }
 }
 ```
+
+The sample’s Back button dispatches through `BackHost`. Desktop connects
+Escape to the same host. Android uses `AndroidBackHost(back)` to connect
+system Back.
 
 A graph that provides renderers implements `ProjectionRegistry`. Its map includes
 inherited bindings and uses the exact output class for lookup.
@@ -182,18 +190,16 @@ and effects. Ordinary updates from the same graph keep that UI state.
 
 ## When a graph closes
 
-The three lifetimes can end at different times. When you navigate from Home
-to Profile, the Home presenter leaves composition and its timer stops. Home
-is still visible during the crossfade, so its UI keeps `HomeGraph` open
-until Compose disposes that rendering. Profile can start immediately.
-
-Each child also keeps its parent open through cleanup. Once a retired graph
-has no remaining holds, Syzygy closes it.
+The UI takes a hold before initializing a lazy projection and releases it
+when Compose disposes the rendering or abandons the attempt. Each child
+keeps its parent open through cleanup. Once a retired graph has no remaining
+holds, Syzygy closes it.
 
 - Metro's experimental `SuspendCloseableGraph` runs suspending cleanup
   independently of the presenter job.
 - `AutoCloseable` runs synchronous cleanup on the caller that releases the
-  last reference.
+  last reference. During Compose disposal, a failure goes to the composition’s
+  coroutine exception handler or prints a stack trace if no handler is installed.
 - Graphs without cleanup need neither interface.
 
 During a transition, use `LocalProjectionActive.current` to disable controls
@@ -216,14 +222,19 @@ that preserves projections and leaves the `syzygy` call unchanged.
 
 ## Run it locally
 
-With JDK 21 and Android SDK Platform 37.1 configured, run the JVM suites, sample
-unit tests, and debug build from the repository root.
+The [sample](sample/shared/src/commonMain/kotlin/syzygy/sample) shares its graphs,
+presenters, projections, and transitions across all four platforms. Open
+Profile, then Settings, rename Ada to Grace, and go back to Home.
 
-```sh
-./gradlew :syzygy:jvmTest :syzygy-projection:jvmTest :syzygy-compiler:test :sample:testDebugUnitTest :sample:assembleDebug
-```
+| Platform | Run from the repository root |
+| --- | --- |
+| Desktop JVM with [Compose Hot Reload](BUILDING.md#compose-hot-reload) | `./gradlew :sample:shared:hotRunDesktop --auto` |
+| Desktop JVM | `./gradlew :sample:shared:run` |
+| WebAssembly | `./gradlew :sample:shared:wasmJsBrowserDevelopmentRun` |
+| Android | `./gradlew :sample:installDebug`, then open Syzygy |
+| iOS | Open [Syzygy.xcodeproj](sample/iosApp/Syzygy.xcodeproj) in Xcode, select an iPhone simulator, and press Run |
 
-See [BUILDING.md](BUILDING.md) for device tests and installation.
+See [BUILDING.md](BUILDING.md) for prerequisites, platform entry points, and tests.
 Open [docs/index.html](docs/index.html) in a browser to read the docs offline.
 
 <details>
@@ -246,12 +257,12 @@ Animation inspired by Hubble's view of NGC 5728.
 [transitions]: https://japplin.github.io/syzygy/guide.html#transitions
 [back]: https://japplin.github.io/syzygy/guide.html#back
 [testing]: https://japplin.github.io/syzygy/guide.html#testing
-[app]: sample/src/main/kotlin/syzygy/sample/App.kt
-[graphs]: sample/src/main/kotlin/syzygy/sample/Graphs.kt
-[navigator]: sample/src/main/kotlin/syzygy/sample/Navigator.kt
-[presentation]: sample/src/main/kotlin/syzygy/sample/AppPresentation.kt
-[presenters]: sample/src/main/kotlin/syzygy/sample/Presenters.kt
-[projections]: sample/src/main/kotlin/syzygy/sample/Projections.kt
-[states]: sample/src/main/kotlin/syzygy/sample/States.kt
+[app]: sample/shared/src/commonMain/kotlin/syzygy/sample/SampleApp.kt
+[graphs]: sample/shared/src/commonMain/kotlin/syzygy/sample/Graphs.kt
+[navigator]: sample/shared/src/commonMain/kotlin/syzygy/sample/Navigator.kt
+[presentation]: sample/shared/src/commonMain/kotlin/syzygy/sample/AppPresentation.kt
+[presenters]: sample/shared/src/commonMain/kotlin/syzygy/sample/Presenters.kt
+[projections]: sample/shared/src/commonMain/kotlin/syzygy/sample/Projections.kt
+[states]: sample/shared/src/commonMain/kotlin/syzygy/sample/States.kt
 [pronunciation]: https://media.merriam-webster.com/audio/prons/en/us/mp3/s/syzygy01.mp3 "Hear Syzygy pronounced by Merriam-Webster"
 [galaxy-reference]: https://esahubble.org/images/potw2139a/

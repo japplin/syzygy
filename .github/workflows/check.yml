@@ -1,0 +1,79 @@
+name: Check Syzygy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.suite }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: JVM and Android host
+            runner: ubuntu-latest
+          - suite: Android emulator
+            runner: ubuntu-latest
+          - suite: WebAssembly
+            runner: ubuntu-latest
+          - suite: iOS and desktop
+            runner: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37.1 build-tools;37.0.0'
+
+      - name: Test runtime, compiler, Gradle plugin and external consumer
+        if: matrix.suite == 'JVM and Android host'
+        run: |
+          ./gradlew :syzygy:jvmTest :syzygy-projection:jvmTest \
+            :syzygy-compiler:test :syzygy-gradle-plugin:check \
+            :syzygy:testAndroidHostTest :syzygy-projection:testAndroidHostTest \
+            :sample:shared:testAndroidHostTest :sample:assembleDebug :sample:assembleDebugAndroidTest
+          ./gradlew -p integration-tests test --configuration-cache
+          ./gradlew -p integration-tests test --configuration-cache
+
+      - name: Enable hardware acceleration for the test runner
+        if: matrix.suite == 'Android emulator'
+        run: sudo chown "$USER" /dev/kvm
+      - name: Test activity recreation, Back and interrupted transitions
+        if: matrix.suite == 'Android emulator'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: ./gradlew :sample:connectedDebugAndroidTest
+
+      - name: Test in Chromium
+        if: matrix.suite == 'WebAssembly'
+        run: |
+          ./gradlew :syzygy:wasmJsBrowserTest :syzygy-projection:wasmJsBrowserTest \
+            :sample:shared:wasmJsBrowserTest
+          ./gradlew -p integration-tests :app:wasmJsBrowserTest --configuration-cache
+
+      - name: Test desktop and iOS simulator and compile the iOS device consumer
+        if: matrix.suite == 'iOS and desktop'
+        run: |
+          ./gradlew :sample:shared:desktopTest :syzygy:iosSimulatorArm64Test \
+            :syzygy-projection:iosSimulatorArm64Test :sample:shared:iosSimulatorArm64Test
+          ./gradlew -p integration-tests :app:compileKotlinIosArm64 :app:iosSimulatorArm64Test --configuration-cache

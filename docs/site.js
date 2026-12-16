@@ -138,7 +138,7 @@ const catalog = {
     ["trees", "What is a Syzygy?", "composable scope astronomy three trees dimensions alignment lifetimes dependency graphs presentation UI regions rename"],
     ["three-trees", "Three trees diagram", "Syzygy alignment graph presentation UI AppScope SettingsScope RenameScope"],
     ["boundaries", "Where does a Syzygy begin?", "boundaries scope names and instances graph instance AppScope LoggedInScope FeatureScope DI nested child scopes search regions"],
-    ["setup", "Choose a module", "setup installation gradle dependency android jvm syzygy-projection Kotlin compose"],
+    ["setup", "Choose a module", "setup installation gradle dependency android ios jvm desktop web WebAssembly wasmJs browser syzygy-projection Kotlin compose multiplatform"],
     ["alignment", "Create a Syzygy", "alignment counter presentCounter key create a graph createGraph factory remember recomposition presenter"],
     ["presentation", "Run the presenter", "appstate transform molecule composition state host"],
     ["rendering", "Render in a separate composition", "projection registry map host metro injection wiring"],
@@ -151,7 +151,7 @@ const catalog = {
     ["testing", "Test a presenter", "counter CounterTest transformTest molecule moleculeFlow turbine test fake graph"],
   ]],
   "API reference": ["api", [
-    ["syzygy", "syzygy", "composable scope createGraph key content"],
+    ["syzygy", "syzygy", "composable scope createGraph key content Compose Hot Reload presenter recomposition returned Unit nullable state IllegalStateException"],
     ["alignment-strategy", "AlignmentStrategy", "align retainGraph extension hold"],
     ["contributes-projection", "@ContributesProjection", "Metro compiler plugin scope composable annotation context dependencies sealed state modifier"],
     ["projection", "Projection", "renderer project output modifier"],
@@ -167,7 +167,7 @@ const catalog = {
     ["back-overlay", "BackOverlay", "order onBackPress modal active dialog"],
   ]],
   Sample: ["sample", [
-    ["run", "Run the Android app", "build jdk sdk gradle setup install emulator"],
+    ["run", "Run the sample", "build jdk sdk gradle setup install emulator Android iOS simulator Xcode desktop JVM web WebAssembly wasmJs browser Compose Multiplatform Hot Reload hotRunDesktop"],
     ["root", "Connect the two compositions", "app graph host activity metro transform"],
     ["visits", "Navigate to Settings", "home profile timer entry stack navigation navigator"],
     ["rename", "Open the Rename dialog", "child graph state settings projection overlay"],

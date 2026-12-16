@@ -71,9 +71,9 @@
           <li><strong>UI.</strong> Projections render state in a separate composition. A region can contain several projections and all the UI composables they use.</li>
         </ul>
         <p><strong>The graph instance defines the scope’s boundary.</strong> Within that boundary, the presentation and UI regions can have different shapes and sizes.</p>
-        <p>In the <a href="sample.html#rename">Android sample</a>, opening Rename creates a child Syzygy inside Settings. Each colored row shows how one Syzygy spans all three trees.</p>
+        <p>In the <a href="sample.html#rename">Compose Multiplatform sample</a>, opening Rename creates a child Syzygy inside Settings. Each colored row shows how one Syzygy spans all three trees.</p>
         <figure class="tree-diagram" id="three-trees">
-          <table class="tree" aria-label="Three aligned trees in the Android sample">
+          <table class="tree" aria-label="Three aligned trees in the Compose Multiplatform sample">
             <thead>
               <tr>
                 <th scope="col">Syzygy</th>
@@ -184,6 +184,7 @@
       </section>
       <section id="setup">
         <h2>Choose a module</h2>
+        <p>Core and projections support Android, iOS, desktop JVM, and WebAssembly in browsers (<code>wasmJs</code>). In a Kotlin Multiplatform project, put shared graphs, presenters, and projections in <code>commonMain</code>.</p>
         <p>For a module using Kotlin Compose and Metro, add <code>id("syzygy")</code> to its <code>plugins</code> block. The <a href="#compiler">Syzygy Gradle plugin</a> adds the projection runtime, including core, and enables <code>@ContributesProjection</code>.</p>
         <p>For a module that only aligns dependency graphs and presenters, use core directly. The counter below works with core alone.</p>
         <figure class="snippet">
@@ -199,7 +200,7 @@
     implementation(project(":syzygy-projection"))
 }</code></pre>
         </figure>
-        <p>The <a href="sample.html#run">Android sample</a> uses Metro for dependency injection and AppState Transform to run a presenter composition. The sample’s <a href="https://github.com/japplin/syzygy/blob/main/sample/build.gradle.kts">build file</a> shows the plugins and Compose UI dependencies. You can also supply your own factories and run presenters with Molecule.</p>
+        <p>The <a href="sample.html#run">Compose Multiplatform sample</a> uses Metro for dependency injection and AppState Transform to run a presenter composition. The sample’s <a href="https://github.com/japplin/syzygy/blob/main/sample/shared/build.gradle.kts">build file</a> shows the plugins and Compose UI dependencies. You can also supply your own factories and run presenters with Molecule.</p>
       </section>
       <section id="alignment">
         <h2>Create a Syzygy</h2>
@@ -226,8 +227,9 @@ fun presentCounter(id: String): CounterState =
     }</code></pre>
         </figure>
         <p>Calling <code>increment()</code> changes the count. The presenter recomposes and returns a new state with the same graph. Change <code>id</code> and the new counter starts at zero. You can <a href="#testing">test this presenter with Molecule</a>.</p>
+        <p>Return the state from the block and use the result of <code>syzygy</code>. Assigning to an outer variable as the last statement returns <code>Unit</code>, which Syzygy rejects at runtime. Kotlin can also infer <code>Unit</code> when the enclosing lambda expects it. Bind the result to a local <code>val</code> in that case.</p>
         <h3>Use an injected factory</h3>
-        <p>In the Android sample, the Home graph provides a presenter. This branch of the app presenter supplies the graph factory and passes the current visit to Home.</p>
+        <p>In the Compose Multiplatform sample, the Home graph provides a presenter. This branch of the app presenter supplies the graph factory and passes the current visit to Home.</p>
         <figure class="snippet">
           <figcaption>Presenters.kt · Home branch</figcaption>
           <pre tabindex="0"><code class="kotlin">Destination.Home -&gt; syzygy(entry, homeGraphFactory::create) { home -&gt;
@@ -267,16 +269,14 @@ internal fun createAppPresentation(
     }
 }</code></pre>
         </figure>
-        <p>The application owns the scope. Its lifetime determines how long presentation runs. In the sample, the <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/App.kt">Application</a> keeps the host and state across Activity recreation.</p>
+        <p>The coroutine scope determines how long presentation runs. In the sample, <a href="https://github.com/japplin/syzygy/blob/main/sample/shared/src/commonMain/kotlin/syzygy/sample/SampleApp.kt">SampleApp</a> owns that scope and one projection host. The Android Application keeps the same instance across Activity recreation. On desktop, iOS, and the web, the root UI owns it.</p>
         <figure class="snippet">
-          <figcaption>Application setup · Inside onCreate</figcaption>
-          <pre tabindex="0"><code class="kotlin">presentation = createAppPresentation(
-    appGraphFactory(projectionHost),
-    scope,
-    Dispatchers.Main.immediate,
-)</code></pre>
+          <figcaption>SampleApp.kt · Shared presentation</figcaption>
+          <pre tabindex="0"><code class="kotlin">private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+private val host = ProjectionHost()
+private val presentation = createAppPresentation(appGraphFactory(host), scope, Dispatchers.Main.immediate)</code></pre>
         </figure>
-        <p>The application creates <code>val projectionHost = ProjectionHost()</code> once. The sample’s <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/Graphs.kt"><code>appGraphFactory</code></a> binds that instance into the root graph. All child registries inherit the same host.</p>
+        <p>The sample’s <a href="https://github.com/japplin/syzygy/blob/main/sample/shared/src/commonMain/kotlin/syzygy/sample/Graphs.kt"><code>appGraphFactory</code></a> binds the host into the root graph. All child registries inherit the same host.</p>
       </section>
       <section id="rendering">
         <h2>Render in a separate composition</h2>
@@ -293,26 +293,23 @@ fun AppProjection(output: AppUiState, modifier: Modifier = Modifier) {
 }</code></pre>
         </figure>
         <p>Presentation checks whether the map contains the state class. The first rendering initializes the projection and its dependencies. Later renders reuse that entry for the lifetime of the registry.</p>
-        <h3>Start rendering in the Activity</h3>
-        <p>Read the application’s published state inside <code>setContent</code>. Call the host’s <code>Project</code> for the root. Inside a projection, call the top-level <code>Project(child)</code> for a child. Both calls render UI and return <code>Unit</code>.</p>
+        <h3>Render the root state</h3>
+        <p>In the UI composition, read the published state and call the host’s <code>Project</code> for the root. Inside a projection, call the top-level <code>Project(child)</code> for a child. Both calls render UI and return <code>Unit</code>.</p>
         <figure class="snippet">
-          <figcaption>MainActivity · UI composition</figcaption>
-          <pre tabindex="0"><code class="kotlin">val app = application as SyzygyApplication
-val presentation = app.presentation
-setContent {
-    AndroidBackHost {
-        val state by presentation
-        state?.let { app.projectionHost.Project(it) }
-    }
+          <figcaption>UI composition · Shared rendering</figcaption>
+          <pre tabindex="0"><code class="kotlin">val back = remember { BackHost() }
+back.Content {
+    presentation.value?.let { state -> host.Project(state) }
 }</code></pre>
         </figure>
+        <p>Connect the app’s Back button to <code>back.dispatchBack()</code>. On Android, use <code>AndroidBackHost(back)</code> in place of <code>back.Content</code> to connect system Back as well.</p>
         <p>Keep <code>syzygy</code> in the presenter composition and all rendering calls in the UI composition. Only the application setup and graph bindings need to know about the shared host.</p>
       </section>
       <section id="compiler">
         <h2>Contribute projections with Metro</h2>
         <p>Apply the Syzygy Gradle plugin alongside Kotlin Compose and Metro in each module that declares <code>@ContributesProjection</code> functions. This checkout supplies the plugin through Gradle’s included builds.</p>
         <figure class="snippet">
-          <figcaption>build.gradle.kts · Android sample</figcaption>
+          <figcaption>build.gradle.kts · Compose Multiplatform sample</figcaption>
           <pre tabindex="0"><code class="kotlin">plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.metro)
@@ -377,12 +374,12 @@ fun SearchScreen(state: SearchState) {
         <ol>
           <li><strong>Start with the current branch.</strong> Root lookup considers the whole host. A nested call searches within the rendering parent’s branch.</li>
           <li><strong>Match by instance.</strong> If a parent forwards the exact object returned by its child, the deepest matching producer in that chain wins.</li>
-          <li><strong>Handle equal replacements.</strong> A state holder can keep an old instance after its presenter emits a new, equal value. When the exact instance is gone, the host first checks the previous owner. If that owner has gone too, a root or previously hosted value can follow a unique equal replacement of the same class.</li>
-          <li><strong>Render ordinary nested values locally.</strong> A new list row without its own Syzygy uses the rendering graph’s map. An equal object in a different graph cannot claim that row by equality alone.</li>
+          <li><strong>Handle equal replacements.</strong> A state holder can keep an old instance after its presenter emits a new, equal value. The host follows the previous producer’s equal replacement. If that producer has moved on to a different value, an already rendered frame keeps its owner. Only after that registration disappears can a hosted value follow a unique equal replacement in another graph.</li>
+          <li><strong>Render ordinary nested values locally.</strong> A row without its own Syzygy uses the rendering graph’s map. If a child leaves and its row has no replacement producer, the parent can render that same instance locally. Once local, an equal object in a different graph cannot claim the row by equality alone.</li>
         </ol>
         <h3>When siblings share state</h3>
         <p>Two active sibling Syzygies with the same projection parent must return distinct instances of projected state. For example, two panes can each return a fresh <code>Loading()</code> even if the values compare equal. Returning the same <code>Loading</code> singleton from both raises <code>IllegalStateException</code> when presentation applies the update. The check runs even if neither pane is visible.</p>
-        <p>A parent can forward a child's object. Separate rendering parents can each host a child returning the same singleton. A new visit can also reuse an object after the previous visit leaves presentation, including during an exit animation. Results without a projection, such as an unregistered <code>Unit</code>, never participate in ownership checks.</p>
+        <p>A parent can forward a child's object. Separate rendering parents can each host a child returning the same singleton. A new visit can also reuse an object after the previous visit leaves presentation, including during an exit animation. Results without a projection, such as an unregistered <code>Loading</code> object, never participate in ownership checks.</p>
         <p>When ownership moves to a new graph, Compose starts fresh <code>remember</code> values and effects for its UI region. Effects in the outgoing region dispose before that rendering releases its graph.</p>
         <h3>Diagnose a missing or ambiguous projection</h3>
         <ul>
@@ -430,10 +427,10 @@ fun SearchScreen(state: SearchState) {
       <section id="lifetime">
         <h2>Graph lifetime and cleanup</h2>
         <p>When a presenter leaves composition, Compose requests cancellation of its effects. A retained values store can preserve the Syzygy across composition recreation. This does not persist the graph across process death.</p>
-        <p>Once retired, a graph waits for its children to finish closing and for all holds to be released. An on-screen projection acquires a hold automatically. An interrupted exit keeps its graph until Compose disposes that rendering. A state object or host registration alone cannot prolong a graph’s life.</p>
+        <p>Once retired, a graph waits for its children to finish closing and for all holds to be released. A projection takes a hold before initializing its lazy binding. Compose releases that hold if rendering fails or when the rendering leaves composition, including after an interrupted exit. A state object or host registration alone cannot prolong a graph’s life.</p>
         <ul>
           <li><strong>Metro’s experimental <code>SuspendCloseableGraph</code></strong> runs <code>close()</code> in a separate job. Cleanup uses the presenter’s dispatcher and coroutine exception handler when available, so cancellation of the presenter does not cancel cleanup.</li>
-          <li><strong><code>AutoCloseable</code></strong> runs <code>close()</code> synchronously on the caller releasing the final reference. A failure propagates to that caller.</li>
+          <li><strong><code>AutoCloseable</code></strong> runs <code>close()</code> synchronously on the caller releasing the final reference. Closing an explicit <code>retainGraph()</code> handle propagates a failure to its caller. When Compose releases the last hold, Syzygy reports a failure to that composition’s <code>CoroutineExceptionHandler</code>, or prints the stack trace if there is no handler. This lets Compose finish releasing the other graphs.</li>
           <li><strong>Other graphs</strong> need no cleanup interface. In every case a child releases its parent after cleanup, even if closing fails.</li>
         </ul>
       </section>

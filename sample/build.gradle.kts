@@ -4,8 +4,6 @@ plugins {
     // AGP 9 has built-in Kotlin support.
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.metro)
-    id("syzygy")
 }
 
 android {
@@ -25,9 +23,6 @@ android {
 
     buildFeatures { compose = true }
 
-    // The Android Compose runtime calls android.os.Trace in the local presenter test.
-    testOptions { unitTests.isReturnDefaultValues = true }
-
     buildTypes {
         release { isMinifyEnabled = false }
     }
@@ -43,17 +38,13 @@ kotlin {
 }
 
 dependencies {
-    implementation(platform(libs.compose.bom))
-    implementation(libs.compose.foundation)
-    implementation(libs.compose.material3)
-    implementation(libs.compose.ui)
+    implementation(project(":sample:shared"))
+    implementation(project(":syzygy-projection"))
     implementation(libs.androidx.activity.compose)
-    implementation(libs.appstate.transform)
     implementation(libs.kotlinx.coroutines.android)
 
-    testImplementation(libs.appstate.transform.testing)
-    testImplementation(libs.junit)
-
+    androidTestImplementation(libs.compose.material3)
+    androidTestImplementation(libs.appstate.transform)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test)

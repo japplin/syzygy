@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.ExperimentalJsTestDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -10,6 +11,15 @@ group = "syzygy"
 version = libs.versions.syzygy.get()
 
 kotlin {
+    iosArm64()
+    iosSimulatorArm64()
+    wasmJs {
+        browser {
+            @OptIn(ExperimentalJsTestDsl::class)
+            test { chromium() }
+        }
+    }
+
     jvm {
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
     }
@@ -20,6 +30,7 @@ kotlin {
             version = release(libs.versions.compileSdk.get().toInt()) { minorApiLevel = 1 }
         }
         minSdk = libs.versions.minSdk.get().toInt()
+        withHostTest { isReturnDefaultValues = true }
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
     }
 
@@ -27,13 +38,16 @@ kotlin {
         commonMain.dependencies {
             api(libs.compose.runtime)
             implementation(libs.compose.runtime.retain)
+            implementation(libs.compose.hot.reload.api)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.metro.runtime.coroutines)
         }
-        jvmTest.dependencies {
-            implementation(libs.junit)
+        commonTest.dependencies {
+            implementation(kotlin("test"))
             implementation(libs.appstate.transform.testing)
             implementation(libs.kotlinx.coroutines.test)
+        }
+        jvmTest.dependencies {
             implementation(libs.molecule.runtime)
             implementation(libs.turbine)
         }

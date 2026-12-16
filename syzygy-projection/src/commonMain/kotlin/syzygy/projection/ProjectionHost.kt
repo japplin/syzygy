@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ControlledComposition
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.NonSkippableComposable
+import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.currentComposer
 import androidx.compose.runtime.derivedStateOf
@@ -65,11 +66,17 @@ class ProjectionHost {
     private fun register(registry: ProjectionSnapshot, result: Any?) {
         if (result == null || !registry.supports(result::class)) return
 
-        val changed = registrations.publish(registry, result)
+        // A producer stays registered across value changes. Removing it on every update
+        // would briefly let a concurrent UI mistake an equal sibling for a replacement.
         DisposableEffect(this, registry) {
             onDispose { registrations.remove(registry) }
         }
-        if (changed != null) SideEffect { registrations.validate(changed) }
+        val output = OutputIdentity(result)
+        val publication = remember(this, registry, output) {
+            Publication(registrations, registry, output)
+        }
+        // All replacements and sibling swaps have applied before validation runs.
+        if (!publication.committed) SideEffect { registrations.validate(registry) }
     }
 
     /** Renders a returned output using the registry recorded by its alignment. */
@@ -89,19 +96,46 @@ class ProjectionHost {
         // A registration change elsewhere need not recompose this rendering.
         val owner = remember(rendering) {
             derivedStateOf(structuralEqualityPolicy()) {
-                registrations.find(identity, parent, rendering.frame?.registry)
+                registrations.find(identity, parent, rendering.owner)
             }
         }.value
-        if (owner == null) {
-            if (previous != null) return previous
-            // A nested value such as a list row can belong to its parent's graph directly.
-            checkNotNull(parent) { "No graph registered ${output::class.simpleName} with this ProjectionHost." }
-            return remember(parent, identity) { ProjectionFrame(output, parent) }
+        val frame = when {
+            owner != null -> remember(owner) { ProjectionFrame(owner.output.value, owner.registry) }
+            // The child may have left while the same instance is now a local row.
+            parent != null && parent.supports(output::class) ->
+                remember(parent, identity) { ProjectionFrame(output, parent) }
+            previous != null -> return previous
+            parent == null -> error("No graph registered ${output::class.simpleName} with this ProjectionHost.")
+            else -> error("The current graph has no projection for ${output::class.simpleName}.")
         }
-        val frame = remember(owner) { ProjectionFrame(owner.output.value, owner.registry) }
-        if (frame !== previous) SideEffect { rendering.frame = frame }
+        if (frame !== previous) SideEffect {
+            rendering.frame = frame
+            rendering.owner = owner
+        }
         return frame
     }
 }
 
-private class LastRendering(var frame: ProjectionFrame? = null)
+// Commit alongside other remembered values, before SideEffects, never on an abandoned pass.
+private class Publication(
+    private val registrations: ProjectionRegistrations,
+    private val registry: ProjectionSnapshot,
+    private val output: OutputIdentity,
+) : RememberObserver {
+    var committed = false
+        private set
+
+    override fun onRemembered() {
+        registrations.publish(registry, output.value)
+        committed = true
+    }
+
+    override fun onForgotten() = Unit
+    override fun onAbandoned() = Unit
+}
+
+private class LastRendering {
+    var frame: ProjectionFrame? = null
+    // A local row has a frame but no producer to follow by equality.
+    var owner: ProjectionRegistration? = null
+}

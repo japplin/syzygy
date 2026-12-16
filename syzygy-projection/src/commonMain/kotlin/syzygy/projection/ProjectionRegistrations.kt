@@ -18,11 +18,11 @@ internal class ProjectionRegistrations {
     private val byRegistry = mutableStateMapOf<ProjectionSnapshot, ProjectionRegistration>()
     private val byOutput = mutableStateMapOf<OutputIdentity, List<ProjectionRegistration>>()
 
-    // Publish both indexes in the presenter's snapshot without subscribing it to sibling updates.
+    // Change both indexes together so another composition cannot read a partial update.
     fun publish(registry: ProjectionSnapshot, value: Any): ProjectionRegistration? =
-        Snapshot.withoutReadObservation {
+        Snapshot.withMutableSnapshot {
             val old = byRegistry[registry]
-            if (old?.output?.value === value) return@withoutReadObservation null
+            if (old?.output?.value === value) return@withMutableSnapshot null
             if (old != null) unindex(old)
             val output = OutputIdentity(value)
             val registration = ProjectionRegistration(registry, output)
@@ -32,7 +32,7 @@ internal class ProjectionRegistrations {
             registration
         }
 
-    fun remove(registry: ProjectionSnapshot) {
+    fun remove(registry: ProjectionSnapshot) = Snapshot.withMutableSnapshot {
         byRegistry.remove(registry)?.let(::unindex)
     }
 
@@ -42,11 +42,9 @@ internal class ProjectionRegistrations {
         if (owners.size == 1) byOutput.remove(output) else byOutput[output] = owners - registration
     }
 
-    // Check only changed outputs, after disposals. A replacement may reuse a retiring singleton.
-    fun validate(registration: ProjectionRegistration) {
-        val registry = registration.registry
+    fun validate(registry: ProjectionSnapshot) {
+        val registration = byRegistry[registry] ?: return
         val output = registration.output
-        if (byRegistry[registry] !== registration) return
         val owners = byOutput.getValue(output)
         check(owners.none { it !== registration && it.registry.parent === registry.parent }) {
             "Ambiguous projection ownership for ${output.value::class.simpleName}. " +
@@ -57,15 +55,20 @@ internal class ProjectionRegistrations {
     fun find(
         output: OutputIdentity,
         parent: ProjectionSnapshot?,
-        previous: ProjectionSnapshot?,
+        previous: ProjectionRegistration?,
     ): ProjectionRegistration? {
         exact(output, parent)?.let { return it }
         // A state holder can keep an older, equal instance. A previously local list row
         // must never be claimed by a different graph on equality alone.
         if (parent != null && previous == null) return null
-        if (previous != null && (parent == null || previous.includes(parent))) {
-            val current = byRegistry[previous]
-            if (current != null && current.matches(output)) return exact(current.output, previous)
+        if (previous != null && (parent == null || previous.registry.includes(parent))) {
+            val current = byRegistry[previous.registry]
+            // A live producer may already be ahead of a UI holding an older frame. An
+            // equal sibling cannot take that frame just because the producer moved on.
+            if (current != null) {
+                if (!current.matches(output)) return previous
+                return exact(current.output, previous.registry)
+            }
         }
 
         // Only a stale hosted value with no surviving producer needs an equality search.

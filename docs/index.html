@@ -39,7 +39,7 @@
     <section class="hero" aria-labelledby="title">
       <img class="sky" src="assets/orbit.webp" alt="" width="2400" height="1615" fetchpriority="high">
       <div class="wrap">
-        <p class="label">Compose for Android &amp; JVM</p>
+        <p class="label">Compose for Android, iOS, desktop &amp; web</p>
         <h1 id="title">Three trees.<br>One <em>Syzygy.</em></h1>
         <p class="lead">In astronomy, a syzygy is the alignment of three or more celestial bodies. A Syzygy is a composable scope that aligns the lifetimes of a dependency graph, presentation, UI, and any additional participating dimensions.</p>
         <div class="actions">
@@ -97,7 +97,7 @@
     <section class="example band" id="example" aria-labelledby="example-title">
       <div class="wrap split">
         <div>
-          <p class="label">Android sample</p>
+          <p class="label">Compose Multiplatform sample</p>
           <h2 id="example-title">A Syzygy for one edit.</h2>
           <p>Opening Rename starts a child Syzygy inside Settings. Its <code>RenameGraph</code> supplies the presenter that owns the draft and the projection that draws the dialog.</p>
           <p>The text field and buttons share that graph. Each keystroke updates plain Kotlin state. When the edit ends, the dialog and its dependencies can go away while Settings stays open.</p>
@@ -119,18 +119,19 @@ interface RenameGraph : ProjectionRegistry {
           </figure>
           <figure class="snippet" data-initial>
             <figcaption>Presentation</figcaption>
-            <pre tabindex="0"><code class="kotlin">val rename = if (renameOpen) {
+            <pre tabindex="0"><code class="kotlin">val rename = renameSession?.let { session -&gt;
     syzygy(
+        key = session,
         createGraph = renameGraphFactory::create,
     ) { child -&gt;
         child.presenter.present(
             isActive = {
-                navigator.current === entry &amp;&amp; renameOpen
+                navigator.current === entry &amp;&amp; renameSession === session
             },
-            onDismiss = { renameOpen = false },
+            onDismiss = { renameSession = null },
         )
     }
-} else null</code></pre>
+}</code></pre>
           </figure>
           <figure class="snippet">
             <figcaption>UI</figcaption>
