@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#090a0f">
-  <meta name="description" content="Kotlin API for aligning lifetimes across dependency graphs, presentation, and UI. Includes projections, transitions, and Back handling.">
+  <meta name="description" content="Kotlin API for Syzygy’s composable scopes, graph lifetimes, projections, transitions, and Back handling.">
   <title>API reference · Syzygy</title>
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
@@ -60,12 +60,12 @@
     <article>
       <p class="label">API reference</p>
       <h1>Public API</h1>
-      <p class="lead">One graph instance defines the boundary of a Syzygy. Core aligns its lifetime with presentation. Projections extend the alignment to the UI, and applications can add their own dimensions.</p>
+      <p class="lead">A Syzygy is a composable scope that aligns the lifetimes of a dependency graph, presentation, UI, and any additional participating dimensions.</p>
 
       <p>Signatures show the public contract with implementation bodies omitted. Import core declarations from <code>syzygy</code> and projection declarations from <code>syzygy.projection</code>. Only <a href="#android-back-host">AndroidBackHost</a> is platform-specific.</p>
       <section id="syzygy">
         <h2>syzygy</h2>
-        <p>Creates or restores a <a href="guide.html#trees">Syzygy</a> and returns the result of its composable block. The block can call several composables within one presentation region. A nested <code>syzygy</code> call establishes a child boundary.</p>
+        <p>Creates or restores a <a href="guide.html#trees">Syzygy</a> and returns the result of its composable block. Each scope owns one graph instance. The block can call several presenters that share that graph. A nested <code>syzygy</code> call creates a child scope with its own graph.</p>
         <figure class="snippet">
           <figcaption>syzygy</figcaption>
           <pre tabindex="0"><code class="kotlin">@Composable

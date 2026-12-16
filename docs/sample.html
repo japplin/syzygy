@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#090a0f">
-  <meta name="description" content="See how the Android sample aligns the Rename graph, presentation, and UI for the lifetime of one edit within Settings.">
+  <meta name="description" content="Follow one edit in the Android sample to see how a composable scope aligns the Rename graph, presenter, and dialog within Settings.">
   <title>Sample · Syzygy</title>
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
@@ -50,7 +50,7 @@
     <article>
       <p class="label">Sample</p>
       <h1>Follow the Rename dialog</h1>
-      <p class="lead">Follow a single edit through Settings. See how one Rename graph defines the boundary for the draft, the dialog, and all its controls.</p>
+      <p class="lead">Opening Rename in Settings creates a Syzygy for one edit. This composable scope aligns the lifetimes of the Rename graph, the presenter that holds the draft, and the dialog that displays it.</p>
 
       <section id="run">
         <h2>Run the Android app</h2>
@@ -163,7 +163,7 @@ val rename = if (renameOpen) {
 }</code></pre>
         </figure>
         <p>Here <code>active</code> comes from <a href="api.html#active"><code>LocalProjectionActive.current</code></a>. The call to <code>Project(rename)</code> selects the child’s renderer because the Rename Syzygy produced that state. Only the <code>syzygy</code> call in presentation creates the child graph.</p>
-        <p>Extracting the text field into a separate composable would leave the <a href="guide.html#boundaries">graph boundary</a> unchanged. Dismiss and reopen Rename, though, and you get a fresh graph and draft. Both edits use the same scope name.</p>
+        <p>Extracting the text field into a separate composable leaves the <a href="guide.html#boundaries">scope boundary</a> unchanged. Dismiss and reopen Rename to start a new Syzygy with a fresh graph and draft. Both edits use <code>RenameScope</code>.</p>
       </section>
       <section id="dismiss">
         <h2>Save or dismiss</h2>

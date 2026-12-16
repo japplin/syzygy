@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#090a0f">
-  <meta name="description" content="Align lifetimes across dependency graphs, presentation, and UI in Compose. Each Syzygy has one graph and can include dimensions of your own, such as tracing.">
+  <meta name="description" content="A Syzygy is a composable scope that aligns the lifetimes of a dependency graph, presentation, UI, and any additional participating dimensions.">
   <title>Syzygy · Three trees. One Syzygy.</title>
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
@@ -41,7 +41,7 @@
       <div class="wrap">
         <p class="label">Compose for Android &amp; JVM</p>
         <h1 id="title">Three trees.<br>One <em>Syzygy.</em></h1>
-        <p class="lead">In astronomy, a syzygy is the alignment of three or more celestial bodies. In Compose, a Syzygy aligns lifetimes across dependency graphs, presentation, and UI.</p>
+        <p class="lead">In astronomy, a syzygy is the alignment of three or more celestial bodies. A Syzygy is a composable scope that aligns the lifetimes of a dependency graph, presentation, UI, and any additional participating dimensions.</p>
         <div class="actions">
           <a class="button" href="guide.html">Get started <span class="arrow" aria-hidden="true">→</span></a>
           <a class="button secondary" href="#example">
@@ -56,11 +56,11 @@
         <p class="label">Built-in dimensions</p>
         <h2 id="dimensions-title">One graph defines the boundary.</h2>
         <div class="dimension-intro">
-          <p>Each Syzygy aligns one graph’s lifetime with regions of two other trees. Its presentation region can include several composable presenters. Its UI region can include several projections and their composables.</p>
+          <p>Each Syzygy owns one graph instance. The same scope can include several presenters in the presentation tree and several projections and their composables in the UI tree.</p>
           <label class="switch"><input type="checkbox" role="switch" aria-controls="scopes">Show tracing</label>
         </div>
         <table id="scopes" class="scopes">
-          <caption>Each graph defines a Syzygy. The search feature lives inside a signed-in session, which lives inside the app.</caption>
+          <caption>Each row is one Syzygy. The search feature lives inside a signed-in session, which lives inside the app.</caption>
           <thead>
             <tr>
               <th scope="col">Dependency graphs</th>
@@ -155,7 +155,7 @@ if (active) output.rename?.let { rename -&gt;
           <p>Core aligns the dependency graph and presentation trees. Add projections to extend that alignment to the UI tree in a separate composition.</p>
         </div>
         <div class="links">
-          <a href="api.html#syzygy"><strong>syzygy</strong> <span class="arrow" aria-hidden="true">→</span><span>Align a graph with a presenter and manage its lifetime.</span></a>
+          <a href="api.html#syzygy"><strong>syzygy</strong> <span class="arrow" aria-hidden="true">→</span><span>Create a composable scope for a graph and its presenters.</span></a>
           <a href="api.html#projection"><strong>syzygy-projection</strong> <span class="arrow" aria-hidden="true">→</span><span>Render state, animate changes, and handle Back. Includes the core module.</span></a>
         </div>
       </div>

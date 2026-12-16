@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#090a0f">
-  <meta name="description" content="Learn how one graph defines a Syzygy across regions of presentation and UI. Create a Syzygy in Kotlin, render plain state, and add dimensions such as tracing.">
+  <meta name="description" content="Learn how to create a composable scope in Kotlin, align a dependency graph with presentation and UI, and add dimensions such as tracing.">
   <title>Guide · Syzygy</title>
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
@@ -58,17 +58,18 @@
     <article>
       <p class="label">Guide</p>
       <h1>Get started</h1>
-      <p class="lead">In astronomy, a syzygy is the alignment of three or more celestial bodies. In Compose, a Syzygy aligns lifetimes across three or more dimensions.</p>
+      <p class="lead">In astronomy, a syzygy is the alignment of three or more celestial bodies. In Compose, the same idea applies to lifetimes.</p>
 
       <section id="trees">
         <h2>What is a Syzygy?</h2>
-        <p>The framework provides three dimensions. Each forms a tree with its own structure.</p>
+        <p>A <strong>Syzygy</strong> is a composable scope that aligns the lifetimes of a dependency graph, presentation, UI, and any <a href="#extensions">additional participating dimensions</a>.</p>
+        <p>Each of the three built-in dimensions forms a tree with its own structure.</p>
         <ul>
           <li><strong>Dependency graphs.</strong> A child graph can inherit dependencies from its parent and supply its own. Each Syzygy owns exactly one graph instance.</li>
           <li><strong>Presentation.</strong> Composable presenters return plain Kotlin state. A region of this tree can include several presenters and the composables they call.</li>
           <li><strong>UI.</strong> Projections render state in a separate composition. A region can contain several projections and all the UI composables they use.</li>
         </ul>
-        <p><strong>The graph defines the boundary.</strong> A Syzygy is the unit formed by aligning the lifetime of that graph with the lifetimes of its presentation and UI regions. You can <a href="#extensions">extend the alignment</a> to other dimensions.</p>
+        <p><strong>The graph instance defines the scope’s boundary.</strong> Within that boundary, the presentation and UI regions can have different shapes and sizes.</p>
         <p>In the <a href="sample.html#rename">Android sample</a>, opening Rename creates a child Syzygy inside Settings. Each colored row shows how one Syzygy spans all three trees.</p>
         <figure class="tree-diagram" id="three-trees">
           <table class="tree" aria-label="Three aligned trees in the Android sample">
@@ -176,9 +177,9 @@
         <h2>Where does a Syzygy begin?</h2>
         <p>Start a child Syzygy when you need a graph with its own lifetime. You can split up presentation or UI code freely within that boundary.</p>
         <p>Imagine a search feature. Separate composables manage the query, load results, and present filters. A results projection and a filters projection share the search graph. Extracting another composable or registering another projection leaves the boundary in place.</p>
-        <h3>Name a Syzygy by its scope</h3>
-        <p>You might call the root the <code>AppScope</code> Syzygy, start a <code>LoggedInScope</code> Syzygy when the user signs in, and nest a <code>FeatureScope</code> Syzygy inside it for each search. These names come from your app.</p>
-        <p>A scope names a kind of lifetime. The graph instance belongs to one particular Syzygy. Two open searches can share the <code>FeatureScope</code> name while each has its own graph, query, results, and UI.</p>
+        <h3>Scope names and instances</h3>
+        <p>Your app might use <code>AppScope</code> for the root, <code>LoggedInScope</code> for a signed-in session, and <code>FeatureScope</code> for each search within that session.</p>
+        <p>Two open searches can both use <code>FeatureScope</code>. Each search has its own Syzygy, with its own graph instance, query, results, and UI.</p>
       </section>
       <section id="setup">
         <h2>Choose a module</h2>

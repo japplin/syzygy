@@ -135,9 +135,9 @@ document.querySelectorAll(".editor, article .snippet").forEach(copyButton);
 // Search titles, symbols and common questions without fetching other pages.
 const catalog = {
   Guide: ["guide", [
-    ["trees", "What is a Syzygy?", "astronomy three trees dimensions alignment lifetimes dependency graphs presentation UI regions rename"],
+    ["trees", "What is a Syzygy?", "composable scope astronomy three trees dimensions alignment lifetimes dependency graphs presentation UI regions rename"],
     ["three-trees", "Three trees diagram", "Syzygy alignment graph presentation UI AppScope SettingsScope RenameScope"],
-    ["boundaries", "Where does a Syzygy begin?", "boundaries graph instance AppScope LoggedInScope FeatureScope DI nested child scopes search regions"],
+    ["boundaries", "Where does a Syzygy begin?", "boundaries scope names and instances graph instance AppScope LoggedInScope FeatureScope DI nested child scopes search regions"],
     ["setup", "Choose a module", "setup installation gradle dependency android jvm syzygy-projection Kotlin compose"],
     ["alignment", "Create a Syzygy", "alignment counter presentCounter key create a graph createGraph factory remember recomposition presenter"],
     ["presentation", "Run the presenter", "appstate transform molecule composition state host"],
@@ -150,7 +150,7 @@ const catalog = {
     ["testing", "Test a presenter", "counter CounterTest transformTest molecule moleculeFlow turbine test fake graph"],
   ]],
   "API reference": ["api", [
-    ["syzygy", "syzygy", "createGraph key content"],
+    ["syzygy", "syzygy", "composable scope createGraph key content"],
     ["alignment-strategy", "AlignmentStrategy", "align retainGraph extension hold"],
     ["projection", "Projection", "renderer project output"],
     ["projection-registry", "ProjectionRegistry", "projections map host alignmentstrategy"],

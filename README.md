@@ -5,10 +5,8 @@
 In astronomy, a *syzygy* ([SIZ-uh-jee][pronunciation]) is the alignment
 of three or more celestial bodies.
 
-In Compose, a **Syzygy** aligns lifetimes across three or more dimensions.
-The built-in dimensions are **dependency graphs**, **presentation**, and **UI**.
-You can [extend the alignment](#extending-the-alignment) with dimensions of
-your own.
+A **Syzygy** is a composable scope that aligns the lifetimes of a dependency
+graph, presentation, UI, and any [additional participating dimensions](#extending-the-alignment).
 
 [Get started][guide] · [API reference][api] · [Android walkthrough][sample] · [Build and test](BUILDING.md)
 
@@ -33,8 +31,8 @@ projections, each with its own composables. Extracting a filter presenter or
 a results projection leaves them in the same Syzygy. Create a child Syzygy
 when a part of the feature needs its own graph lifetime.
 
-The scope gives the Syzygy a useful name. Two open searches can both use
-`FeatureScope` and still have separate Syzygies, each with its own graph.
+Two open searches can both use `FeatureScope`. Each search has its own
+Syzygy and its own graph instance.
 
 ## Create a Syzygy
 
