@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#090a0f">
+  <meta name="description" content="Kotlin API for aligning lifetimes across dependency graphs, presentation, and UI. Includes projections, transitions, and Back handling.">
+  <title>API reference · Syzygy</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+</head>
+<body class="docs">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header">
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/syzygy-logo.svg" alt="" width="40" height="40">Syzygy</a>
+      <nav id="nav" aria-label="Main">
+        <a href="guide.html">Guide</a>
+        <a href="api.html" aria-current="page">API reference</a>
+        <a href="sample.html">Sample</a>
+      </nav>
+      <div class="tools">
+        <button type="button" class="search" aria-haspopup="dialog" aria-label="Search documentation" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <span>Search docs</span><kbd>Ctrl K</kbd>
+        </button>
+        <a class="github" aria-label="Syzygy on GitHub" href="https://github.com/japplin/syzygy">
+          <svg width="23" height="23" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.39l-.01-1.49c-2.23.49-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.72-.49.06-.48.06-.48.8.06 1.22.82 1.22.82.71 1.23 1.87.88 2.33.67.07-.52.28-.88.51-1.08-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.74-3.66 3.94.29.25.54.74.54 1.5l-.01 2.31c0 .22.14.47.55.39A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        </a>
+        <button type="button" class="menu" aria-expanded="false" aria-controls="nav" aria-label="Navigation" hidden>
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M1 7h20M1 15h20"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="wrap layout">
+    <aside>
+      <nav aria-label="On this page">
+        <p class="label">Core</p>
+        <a href="#syzygy">syzygy</a>
+        <a href="#alignment-strategy">AlignmentStrategy</a>
+        <p class="label">Rendering</p>
+        <a href="#projection">Projection</a>
+        <a href="#projection-registry">ProjectionRegistry</a>
+        <a href="#projection-host">ProjectionHost</a>
+        <a href="#project">Project</a>
+        <p class="label">Transitions</p>
+        <a href="#projection-transition">ProjectionTransition</a>
+        <a href="#transition-factory">projectionTransition</a>
+        <a href="#active">LocalProjectionActive</a>
+        <p class="label">Back handling</p>
+        <a href="#back-host">BackHost</a>
+        <a href="#android-back-host">AndroidBackHost</a>
+        <a href="#back-scope">BackScope</a>
+        <a href="#back-overlay">BackOverlay</a>
+      </nav>
+    </aside>
+    <article>
+      <p class="label">API reference</p>
+      <h1>Public API</h1>
+      <p class="lead">One graph instance defines the boundary of a Syzygy. Core aligns its lifetime with presentation. Projections extend the alignment to the UI, and applications can add their own dimensions.</p>
+
+      <p>Signatures show the public contract with implementation bodies omitted. Import core declarations from <code>syzygy</code> and projection declarations from <code>syzygy.projection</code>. Only <a href="#android-back-host">AndroidBackHost</a> is platform-specific.</p>
+      <section id="syzygy">
+        <h2>syzygy</h2>
+        <p>Creates or restores a <a href="guide.html#trees">Syzygy</a> and returns the result of its composable block. The block can call several composables within one presentation region. A nested <code>syzygy</code> call establishes a child boundary.</p>
+        <figure class="snippet">
+          <figcaption>syzygy</figcaption>
+          <pre tabindex="0"><code class="kotlin">@Composable
+inline fun &lt;Graph : Any, Result&gt; syzygy(
+    key: Any? = Unit,
+    noinline createGraph: () -&gt; Graph,
+    crossinline content: @Composable (Graph) -&gt; Result,
+): Result</code></pre>
+        </figure>
+        <ul>
+          <li><code>key</code> identifies the Syzygy at this call site under its parent. Changing the key or replacing the parent starts a new Syzygy and resets its descendants.</li>
+          <li><code>createGraph</code> runs once for each new Syzygy and transfers ownership of the graph to it. Changes to the lambda alone have no effect on an existing graph. Supply a fresh graph whenever the factory runs.</li>
+          <li><code>content</code> can recompose with the same graph. Its result can be any type, including a nullable state.</li>
+        </ul>
+        <p>Graphs can optionally implement <a href="#alignment-strategy">AlignmentStrategy</a>. Syzygy handles <code>AutoCloseable</code> and Metro’s <code>SuspendCloseableGraph</code> on retirement. Read about <a href="guide.html#lifetime">cleanup order and failures</a>.</p>
+      </section>
+      <section id="alignment-strategy">
+        <h2>AlignmentStrategy</h2>
+        <p>The extension point for aligning additional dimensions with a graph’s lifetime. A graph implements this interface to wrap its presentation region. <a href="#projection-registry"><code>ProjectionRegistry</code></a> uses it to align UI rendering with presentation.</p>
+        <figure class="snippet">
+          <figcaption>syzygy</figcaption>
+          <pre tabindex="0"><code class="kotlin">interface AlignmentStrategy {
+    @Composable
+    fun &lt;Result&gt; align(
+        retainGraph: () -&gt; AutoCloseable,
+        content: @Composable () -&gt; Result,
+    ): Result
+}</code></pre>
+        </figure>
+        <p>Call <code>content()</code> once and return its result. A strategy can supply a Compose local to descendants, run effects, or inspect the result. A graph has one <code>align</code> implementation. Compose multiple behaviors there, as in the <a href="guide.html#extensions">tracing example</a>.</p>
+        <p>Each <code>retainGraph()</code> call takes an independent hold on the graph and its ancestors. Acquire it before closing starts. Close the returned handle when the work ends, including cancellation or failure. Repeated closes of the same handle are safe. A leaked handle prevents cleanup.</p>
+      </section>
+      <section id="projection">
+        <h2>Projection</h2>
+        <p>Renders a value of one output type in the UI composition.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection</figcaption>
+          <pre tabindex="0"><code class="kotlin">interface Projection&lt;Output : Any&gt; {
+    @Composable
+    fun project(output: Output)
+}</code></pre>
+        </figure>
+        <p>Register the renderer under the output’s exact <code>KClass</code>. Its <code>project</code> method returns <code>Unit</code>. It can draw UI, read injected dependencies, and call <a href="#project"><code>Project</code></a> to render child state.</p>
+      </section>
+      <section id="projection-registry">
+        <h2>ProjectionRegistry</h2>
+        <p>A graph that supplies renderers for its UI region. Multiple projections can share that graph. Its default <code>align</code> implementation connects presentation results to the shared host.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection</figcaption>
+          <pre tabindex="0"><code class="kotlin">interface ProjectionRegistry : AlignmentStrategy {
+    val projectionHost: ProjectionHost
+    val projections: Map&lt;KClass&lt;*&gt;, Projection&lt;*&gt;&gt;
+    val projectionTransitions: Set&lt;ProjectionTransition&lt;*&gt;&gt;
+        get() = emptySet()
+}</code></pre>
+        </figure>
+        <p>Use the same <code>projectionHost</code> throughout the tree. Include inherited bindings in <code>projections</code>. A base class binding does not cover its subclasses. Supply these bindings when the graph is created.</p>
+        <p>The inherited <code>align</code> implementation records a non-null result when its class is in the map. If you override it to add another dimension, delegate to <code>super&lt;ProjectionRegistry&gt;.align(retainGraph, content)</code> once to preserve registration. The optional transition set can include inherited rules. See <a href="guide.html#rendering">manual and Metro wiring</a>.</p>
+      </section>
+      <section id="projection-host">
+        <h2>ProjectionHost</h2>
+        <p>Connects one presentation tree to its separate UI composition. The application owns the host.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection</figcaption>
+          <pre tabindex="0"><code class="kotlin">class ProjectionHost {
+    @Composable
+    fun Project(output: Any)
+}</code></pre>
+        </figure>
+        <p>Construct the host once and supply it to the root graph factory. Call <code>host.Project(state)</code> in the UI when the root state is available. It renders a registered result and returns <code>Unit</code>. First render the result while its graph is open.</p>
+        <p>Creating a host inside a renderer loses the original registrations. See <a href="guide.html#ownership">how the host selects a graph</a> for missing or ambiguous outputs.</p>
+      </section>
+      <section id="project">
+        <h2>Project</h2>
+        <p>Renders a nested value inside another projection. Uses the parent rendering’s host and branch.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection</figcaption>
+          <pre tabindex="0"><code class="kotlin">@Composable
+fun Project(output: Any): Unit</code></pre>
+        </figure>
+        <p>Pass a child’s returned instance through unchanged. A local value without its own Syzygy, such as a row, uses the current registry. Distinct sibling graphs that share a parent renderer need distinguishable results.</p>
+        <p>Use <a href="#projection-host"><code>host.Project</code></a> at the root. Both entry points keep the rendering graph open until disposal.</p>
+      </section>
+      <section id="projection-transition">
+        <h2>ProjectionTransition</h2>
+        <p>Selects an animation between two outputs of the same runtime class.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection</figcaption>
+          <pre tabindex="0"><code class="kotlin">interface ProjectionTransition&lt;Output : Any&gt; {
+    val outputType: KClass&lt;Output&gt;
+    fun transform(old: Output, new: Output): ContentTransform?
+}</code></pre>
+        </figure>
+        <p>Lookup starts at the producing graph and walks up its ancestors. A child can override an inherited rule. Multiple local rules for one output type are ambiguous.</p>
+        <p><code>transform</code> runs during composition. Return a Compose <code>ContentTransform</code> to animate or <code>null</code> for an in-place update. To animate between different screen types, apply the rule to a common enclosing state.</p>
+      </section>
+      <section id="transition-factory">
+        <h2>projectionTransition</h2>
+        <p>Creates a typed transition rule from a lambda. Contribute the result to the registry’s transition set.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection</figcaption>
+          <pre tabindex="0"><code class="kotlin">inline fun &lt;reified Output : Any&gt; projectionTransition(
+    noinline transform: (old: Output, new: Output) -&gt; ContentTransform?,
+): ProjectionTransition&lt;Output&gt;</code></pre>
+        </figure>
+        <p>The reified type supplies <code>outputType</code>. For a crossfade that only runs on navigation, see the <a href="guide.html#transitions">screen transition example</a>.</p>
+      </section>
+      <section id="active">
+        <h2>LocalProjectionActive</h2>
+        <p>Indicates whether this projection and its ancestors are current. Defaults to true.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection</figcaption>
+          <pre tabindex="0"><code class="kotlin">val LocalProjectionActive: ProvidableCompositionLocal&lt;Boolean&gt;</code></pre>
+        </figure>
+        <p>During a transition the outgoing rendering and its descendants read <code>false</code>, even if an inner transition is still active. Use <code>enabled = LocalProjectionActive.current</code> for controls. Back scopes and overlays already check this flag.</p>
+      </section>
+      <section id="back-host">
+        <h2>BackHost</h2>
+        <p>Routes Back through one UI input owner. Use it directly for a custom platform integration.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection</figcaption>
+          <pre tabindex="0"><code class="kotlin">class BackHost {
+    val canHandleBack: Boolean
+    fun dispatchBack(): Boolean
+
+    @Composable
+    fun Content(content: @Composable () -&gt; Unit)
+}</code></pre>
+        </figure>
+        <p>Wrap the UI in <code>host.Content { … }</code>. Observe <code>canHandleBack</code> to decide when to enable platform interception. It includes blocking modal overlays. <code>dispatchBack()</code> returns true if the event was consumed. Otherwise the platform can handle it.</p>
+      </section>
+      <section id="android-back-host">
+        <h2>AndroidBackHost</h2>
+        <p>Connects a BackHost to Android’s system Back dispatcher through Compose BackHandler.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection · Android only</figcaption>
+          <pre tabindex="0"><code class="kotlin">@Composable
+fun AndroidBackHost(
+    host: BackHost = remember { BackHost() },
+    content: @Composable () -&gt; Unit,
+)</code></pre>
+        </figure>
+        <p>Install once per dispatcher around the UI that contains your Back scopes. The default remembers the host. Pass an existing <a href="#back-host">BackHost</a> when another input needs to use it too.</p>
+      </section>
+      <section id="back-scope">
+        <h2>BackScope</h2>
+        <p>Gives an active UI branch a Back action. Register it under a Back host.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection</figcaption>
+          <pre tabindex="0"><code class="kotlin">@Composable
+fun BackScope(
+    onBackPress: (() -&gt; Unit)? = null,
+    active: Boolean = true,
+    content: @Composable () -&gt; Unit,
+)</code></pre>
+        </figure>
+        <p>After overlays, the most recently registered active child scope gets priority. If that branch cannot handle the event, its parent gets a chance. A null callback allows this fallback.</p>
+        <p>Set <code>active</code> from pane focus. An inactive scope or exiting projection excludes its entire subtree, including overlays.</p>
+      </section>
+      <section id="back-overlay">
+        <h2>BackOverlay</h2>
+        <p>Registers a layer above ordinary branches of the same parent.</p>
+        <figure class="snippet">
+          <figcaption>syzygy.projection</figcaption>
+          <pre tabindex="0"><code class="kotlin">@Composable
+fun BackOverlay(
+    order: Int,
+    onBackPress: (() -&gt; Unit)? = null,
+    modal: Boolean = true,
+    active: Boolean = true,
+    content: @Composable () -&gt; Unit,
+)</code></pre>
+        </figure>
+        <p>Use the layout’s draw order. Higher <code>order</code> wins, with the latest registration first on ties. If neither a descendant nor the callback handles Back, a modal overlay consumes it. Set <code>modal = false</code> to allow fallback. Inactive or outgoing layers are skipped.</p>
+        <p>Navigation remains application code. The <a href="sample.html#rename">sample dialog</a> uses the presenter’s dismiss callback as its Back action.</p>
+      </section>
+      <a class="next" href="sample.html">Walk through the Android sample <span class="arrow" aria-hidden="true">→</span></a>
+    </article>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/syzygy-logo.svg" alt="" width="31" height="31">Syzygy</a>
+      <a class="audio" href="https://media.merriam-webster.com/audio/prons/en/us/mp3/s/syzygy01.mp3" aria-label="Hear Syzygy pronounced by Merriam-Webster">SIZ-uh-jee
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 8h3l4-4v12l-4-4H2ZM12 7a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>
+      </a>
+      <nav aria-label="Footer">
+        <a href="guide.html">Guide</a>
+        <a href="api.html">API reference</a>
+        <a href="sample.html">Sample</a>
+        <a href="https://github.com/japplin/syzygy">GitHub ↗</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

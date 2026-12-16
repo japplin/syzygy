@@ -1,219 +1,214 @@
-# Syzygy [SIZ-uh-jee] [<kbd>▶ Hear it</kbd>][pronunciation]
+# Syzygy
 
-<img src="docs/assets/syzygy-logo-nebula.png" width="160" height="160" alt="Three stars aligned along a chain of starlight in a band of galactic dust.">
+<img src="docs/assets/syzygy-logo.svg" align="right" width="128" alt="A solar eclipse seen from Earth.">
 
-[GitHub Pages documentation](https://japplin.github.io/syzygy/)
+In astronomy, a *syzygy* ([SIZ-uh-jee][pronunciation]) is the alignment
+of three or more celestial bodies.
 
-A syzygy is the alignment of three or more celestial bodies.
+In Compose, a **Syzygy** aligns lifetimes across three or more dimensions.
+The built-in dimensions are **dependency graphs**, **presentation**, and **UI**.
+You can [extend the alignment](#extending-the-alignment) with dimensions of
+your own.
 
-Syzygy brings that idea to Compose by aligning three trees in your app.
+[Get started][guide] · [API reference][api] · [Android walkthrough][sample] · [Build and test](BUILDING.md)
 
-- **Dependency graphs.** Graph extensions form a tree under a root graph. Each extension inherits
-  dependencies from its parent and adds the ones its branch needs.
-- **Composed state.** Composable presenters produce state and assemble it into a tree. A parent
-  presenter can include the state returned by its children.
-- **Compose UI.** Composables render that state as a UI tree. A parent renderer can hand a child
-  state to the renderer for that branch.
+## Three trees. One Syzygy.
 
-<details>
-<summary>Watch the constellations align</summary>
+Each of the three built-in dimensions forms a tree. **One dependency graph
+instance defines the boundary of a Syzygy.** Its lifetime aligns with a
+region of the presentation tree and a region of the UI tree. Those regions
+can have different shapes and sizes.
 
-![A meteor pulls three groups of stars into alignment from left to right. Smaller stars travel straight into their center star, and their glowing connections join the diagonal wake.](docs/assets/syzygy-alignment.webp)
+For example, a search feature might live inside a signed-in session.
+Read down the columns to follow the nesting. Each row describes one Syzygy.
 
-Artwork inspired by Hubble's view of NGC 5728. [ESA/Hubble, A. Riess et al., J. Greene][galaxy-reference]
+| Dependency graph | Presentation region | UI region |
+| --- | --- | --- |
+| `AppGraph` · `AppScope` | Observe the session and choose what to present | App theme and scaffold |
+| ↳ `LoggedInGraph` · `LoggedInScope` | Load the user and observe the inbox | Navigation rail and account menu |
+| &emsp;↳ `SearchGraph` · `FeatureScope` | Manage the query, apply filters, and load results | Search bar, filter projection, and results projection |
 
-</details>
+The search presenter can call several composables. Its UI can use several
+projections, each with its own composables. Extracting a filter presenter or
+a results projection leaves them in the same Syzygy. Create a child Syzygy
+when a part of the feature needs its own graph lifetime.
 
-In the Android sample, Settings creates a child graph when the user opens Rename. The child graph
-supplies the Rename presenter, which returns a `RenameState`. Settings includes that state in its
-own state, and the UI renders it as a dialog using the child graph's projection. The dependencies,
-state, and UI all refer to the same Rename branch. That's the syzygy.
+The scope gives the Syzygy a useful name. Two open searches can both use
+`FeatureScope` and still have separate Syzygies, each with its own graph.
 
-The alignment is extensible. An `AlignmentStrategy` can run Compose effects, pass values down
-the alignment tree, or connect the graph and its result to another part of your architecture.
-Projections are one example of a strategy that connects state to UI.
+## Create a Syzygy
 
-## Align a graph and its state
-
-Use `:syzygy` for the core DSL. Wrap each branch in `syzygy`, call `alignGraph` once before
-entering child branches, and return the presenter's state. Compose retains the graph across
-recompositions. Changing the branch's key replaces its graph and descendants.
-
-This example uses Metro. The parent graph exposes an `EditorGraph.Factory` accessor, and Metro
-injects that factory into `AppPresenter`. The document ID keys the editor alignment.
+Call `syzygy` in a composable presenter. The call establishes the alignment
+and returns the result of the block. In the [Android sample](sample), the
+Home presenter returns plain Kotlin state.
 
 ```kotlin
-@Composable
-fun presentDocument(documentId: String): EditorState = syzygy {
-    val graph = alignGraph { createGraph<AppGraph>() }
-    graph.presenter.present(documentId)
-}
+import androidx.compose.runtime.Composable
+import syzygy.syzygy
 
-@Inject
-class AppPresenter(private val editorGraphFactory: EditorGraph.Factory) {
-    @Composable
-    fun present(documentId: String): EditorState = syzygy(key = documentId) {
-        val graph = alignGraph { editorGraphFactory.create(documentId) }
+@Composable
+fun presentHome(
+    entry: NavEntry<Destination>,
+    factory: HomeGraph.Factory,
+): HomeState = syzygy(entry, factory::create) { graph ->
+    graph.presenter.present(entry)
+}
+```
+
+Here `entry` identifies one visit to Home.
+The timer ticks every second. The presenter recomposes with the same graph.
+
+- **`key`** defaults to `Unit`. Changing it starts a new Syzygy and resets
+  its descendants and ordinary Compose `remember` values.
+- **`createGraph`** runs once for each new Syzygy. The factory transfers ownership
+  of the graph. A different factory or captured input alone leaves the graph intact.
+- **`content`** receives the graph and returns any result. A parent presenter
+  can include a child's result directly in its state.
+
+The app owns navigation. The sample uses a [visit stack][navigator] to decide
+which presenter runs and a distinct key for each visit.
+
+## Choose a module
+
+Core aligns the dependency graph and presentation trees. The projection
+module extends that alignment to the UI tree. Both target Android and JVM.
+In this checkout, add the project dependency that fits your app.
+
+| Gradle dependency | What it provides |
+| --- | --- |
+| `implementation(project(":syzygy"))` | `syzygy` for graph lifetimes and the optional `AlignmentStrategy` extension point |
+| `implementation(project(":syzygy-projection"))` | Core plus Compose renderers, transitions, and Back handling |
+
+The sample uses Metro to build graphs and AppState Transform to run presenters.
+You can also provide your own graph factories or run presenters with Molecule.
+
+## Two compositions, one shared host
+
+With projections, the application creates one `ProjectionHost` for the tree.
+The [root graph factory][graphs] binds it into the dependency graph. All
+child registries share that host. The Activity uses it to render the root.
+
+**Presentation** runs in its own composition. The [sample's transform][presentation]
+receives the root factory and publishes a `State<AppUiState?>`.
+
+```kotlin
+transform<AppUiState?>(initialValue = null, scope = scope, dispatcher = dispatcher) {
+    syzygy(createGraph = createGraph) { graph ->
         graph.presenter.present()
     }
 }
 ```
 
-Syzygy finds the parent alignment through Compose. You supply the graph factory. A Compose host
-with a retained values store can restore the same graph instances when it recreates the composition.
-
-## Extend the alignment
-
-- Implement `HasAlignmentStrategy` on a graph to run a strategy for that graph. Implement
-  `HasChildAlignmentStrategy` to run a strategy for every descendant. Inherited strategies run
-  from the outermost ancestor inward before the graph's own strategy runs.
-- Use `align(graph)` to work with the graph and `onResult(graph, result)` to observe the value
-  the block returns. Use `AlignmentLocal` to share a value with descendant alignments and
-  `rememberAligned` after `alignGraph` to cache a value for the current graph.
-- Use `close()` to release resources owned by an alignment strategy. Give each graph lifetime
-  its own resource-owning strategy.
-
-An extension can call `currentAlignmentLifetime()` after `alignGraph` and acquire a hold with
-`retain()`. Close that hold when the extension finishes using the graph. For example, a
-`DisposableEffect` can acquire a hold while mounted and pass it to a host coroutine that releases
-it in `finally` after suspending cleanup on disposal. Projections use the same lifetime API.
-
-For graphs with custom suspending teardown, pass `onClose` when aligning the graph.
+**Rendering** runs in the [Activity's UI composition][app].
 
 ```kotlin
-val graph = alignGraph(onClose = { it.shutdown() }) { factory.create() }
-```
-
-Syzygy captures the callback when it creates the graph. The callback replaces the graph's default
-close operation and runs once its children and all holders have released it.
-
-## Render state with projections
-
-Add `:syzygy-projection` to render state with `Project(state)`, which selects a `Projection<T>`
-by the state's exact class. Each graph exposes its full projection map, including inherited
-bindings, through `ProjectionRegistry`. The selected map is available to the renderer and its
-descendants.
-
-Use `ProjectionAlignmentStrategy` when presentation and rendering share a composition. For
-separate compositions, use a shared `ProjectionHost`. The sample installs its host on the root
-graph with both `HasAlignmentStrategy` and `HasChildAlignmentStrategy`. An AppState `transform`
-in the Application composes the state tree, and the Activity calls `projectionHost.Project(state)`
-to render it. The host uses the recorded registry of each returned state object, so nested
-`Project` calls can pick up the bindings from the graphs that produced those states.
-
-Hosted lookup uses object identity. If siblings need different renderers for the same state
-instance, return distinct instances or call `projected(state)` inside the producing alignment
-to carry its registry with the state. First render the state while its producing graph is still
-open.
-
-Graphs can also supply `ProjectionTransition<T>` rules. Lookup starts at the producing alignment
-and walks up to its ancestors. A rule can return a Compose `ContentTransform` for an update or
-`null` to render it in place. Each animated frame uses its own registry. Outgoing frames expose
-`LocalProjectionActive.current == false` so their renderers can disable input and Back handling.
-
-For Metro wiring, see the sample's [root graph][graphs] and [projection contributions][projections].
-
-## Cooperative cancellation
-
-When a presenter subtree leaves composition, Compose requests cancellation of its effects.
-As the alignments retire, Syzygy tears down their graphs from the leaves up. Each child keeps its
-parent open until the child finishes closing, so it can still use parent dependencies during
-cleanup. Syzygy closes each graph's strategies before calling the graph's `close()`.
-
-If an exit animation still renders a state, `Project` automatically defers closing the graph
-that produced it. The incoming screen can render as soon as its state is ready. The outgoing
-graph stays open until Compose disposes its rendering, even when another transition interrupts
-the animation.
-
-This also works with Metro's experimental `SuspendCloseableGraph`. Once the graph can close,
-Syzygy runs Metro's suspending `close()` independently of the presenter job. Metro awaits
-suspending `@OnGraphClose` callbacks, and Syzygy keeps the parent graph open until that cleanup
-finishes. [Metro graph lifecycle][metro-graph-lifecycle]
-
-Set `shutdownTimeout` on `alignGraph` to give retirement a deadline. Syzygy starts the first
-timer when Compose retires the graph and starts a fresh timer when the graph is ready to close.
-Code holding the alignment's `AlignmentLifetime` can call `awaitClosed()` to observe the result.
-It throws `AlignmentShutdownTimeoutException` if either deadline expires, with a phase that
-distinguishes outstanding holds from slow cleanup. Release your own holds before awaiting.
-A timeout leaves the holds in place and lets teardown continue as they release.
-The default is `Duration.INFINITE`.
-
-## Add navigation and Back handling
-
-The optional `:syzygy-navigation` module provides an observable `Navigator<Route>` and Compose
-Back dispatch. Use the active `NavEntry` as the alignment key so two visits to the same route
-get distinct branches. Pass the captured entry to `push` or `pop` to guard against navigation
-from an outgoing rendering.
-
-On Android, install `AndroidBackHost` once per Back dispatcher. Use `BackScope` for the active
-branch and `BackOverlay` for layers above it. Back visits the highest ordered overlay first,
-then the active branch, then its parent. A modal overlay consumes Back even without a callback.
-Set `active` to exclude outgoing content or select the focused pane. Custom hosts can connect
-platform Back input to `BackHost.Content`, `canHandleBack`, and `dispatchBack()`.
-
-## Test a presenter
-
-Use the test tools for the host that runs your composable presenter. Both hosts can run a
-whole `syzygy` tree with test dependencies supplied through its graph factories.
-
-With Molecule, use `moleculeFlow` in immediate mode and assert the emitted states with Turbine.
-[Molecule testing guide][molecule-testing]
-
-```kotlin
-import app.cash.molecule.RecompositionMode
-import app.cash.molecule.moleculeFlow
-import app.cash.turbine.test
-import kotlinx.coroutines.test.runTest
-
-@Test
-fun incrementsTheCount() = runTest {
-    moleculeFlow(RecompositionMode.Immediate) { presenter.present() }.test {
-        val initial = awaitItem()
-        assertEquals(0, initial.count)
-
-        initial.increment()
-        assertEquals(1, awaitItem().count)
+setContent {
+    AndroidBackHost {
+        val state by presentation
+        state?.let { app.projectionHost.Project(it) }
     }
 }
 ```
 
-With AppState Transform, use `transformTest` from `androidx.appstate.transform:transform-testing`.
-Call `advance()` to drive recomposition, then assert `State.value`. For Turbine assertions,
-collect `snapshotFlow { state.value }`. [AppState testing guide][transform-testing]
+A graph that provides renderers implements `ProjectionRegistry`. Its map pairs
+each exact output class with a `Projection<T>`, including inherited bindings.
+The registry automatically associates a renderable result with its graph.
+Presenters only work with their own state and callbacks.
+
+### Follow the Rename dialog
+
+1. [SettingsPresenter][presenters] starts a child Syzygy when the user opens
+   Rename. Its `RenameGraph` supplies the presenter that owns the draft.
+2. [SettingsState][states] has a field named `rename: RenameState?`. The parent
+   passes through the child's actual state instance.
+3. [SettingsProjection][projections] renders it with the Rename graph's projection.
+   The text field and both buttons share the dialog's lifetime. Dismissing
+   the dialog ends the edit while Settings stays open.
 
 ```kotlin
-import androidx.appstate.transform.testing.transformTest
-import androidx.appstate.transform.transform
-
-@Test
-fun incrementsTheCount() = transformTest {
-    val state = transform<CounterState?>(
-        initialValue = null,
-        scope = backgroundScope,
-        dispatcher = testDispatcher,
-    ) { presenter.present() }
-
-    advance()
-    val initial = checkNotNull(state.value)
-    assertEquals(0, initial.count)
-
-    initial.increment()
-    advance()
-    assertEquals(1, checkNotNull(state.value).count)
+if (LocalProjectionActive.current) output.rename?.let { rename ->
+    BackOverlay(order = 0, onBackPress = rename.onDismiss) {
+        Project(rename)
+    }
 }
 ```
 
-## Run the sample
+Use `host.Project(state)` at the root and `Project(child)` inside a renderer.
+Both return `Unit`. If two sibling graphs under the same parent need different
+renderers, give them distinct state instances. See [renderer selection][ownership]
+for shared objects, equal replacements, and nested values.
 
-The modules target Android and JVM. The Android sample takes you through Home, Profile, Settings,
-and the Rename dialog. See its [presenters][presenters] for state composition and
-[BUILDING.md](BUILDING.md) for build and test commands.
+## When a graph closes
 
-[pronunciation]: https://media.merriam-webster.com/audio/prons/en/us/mp3/s/syzygy01.mp3 "Hear Syzygy pronounced by Merriam-Webster"
-[galaxy-reference]: https://esahubble.org/images/potw2139a/
+The three lifetimes can end at different times. When you navigate from Home
+to Profile, the Home presenter leaves composition and its timer stops. Home
+is still visible during the crossfade, so its UI keeps `HomeGraph` open
+until Compose disposes that rendering. Profile can start immediately.
+
+Each child also keeps its parent open through cleanup. Once a retired graph
+has no remaining holds, Syzygy closes it.
+
+- Metro's experimental `SuspendCloseableGraph` runs suspending cleanup
+  independently of the presenter job.
+- `AutoCloseable` runs synchronous cleanup on the caller that releases the
+  last reference.
+- Graphs without cleanup need neither interface.
+
+During a transition, use `LocalProjectionActive.current` to disable controls
+on outgoing UI. Back scopes and overlays skip outgoing branches automatically.
+
+[Graph lifetime and cleanup][cleanup] · [Transitions][transitions] · [Back handling][back] · [Testing presenters][testing]
+
+## Extending the alignment
+
+An application can add dimensions that follow the same graph boundaries.
+For example, tracing could give the `AppScope` Syzygy a root span, the
+`LoggedInScope` Syzygy a session span, and each `FeatureScope` Syzygy its
+own child span. Changing the query updates the current search. Opening a
+second search creates a separate graph and span.
+
+Projections use the same extension point available to your app.
+`ProjectionRegistry` implements `AlignmentStrategy` to extend the alignment
+to the UI. See [Extending the alignment][extensions] for a tracing example
+that preserves projections and leaves the `syzygy` call unchanged.
+
+## Run it locally
+
+With JDK 21 and Android SDK Platform 37 configured, run the JVM suites, sample
+unit tests, and debug build from the repository root.
+
+```sh
+./gradlew :syzygy:jvmTest :syzygy-projection:jvmTest :sample:testDebugUnitTest :sample:assembleDebug
+```
+
+See [BUILDING.md](BUILDING.md) for device tests and installation.
+Open [docs/index.html](docs/index.html) in a browser to read the docs offline.
+
+<details>
+<summary>Watch the constellations align</summary>
+
+![Three groups of stars align along a meteor's path.](docs/assets/syzygy-alignment.webp)
+
+Animation inspired by Hubble's view of NGC 5728.
+[ESA/Hubble, A. Riess et al., J. Greene][galaxy-reference]
+
+</details>
+
+[guide]: https://japplin.github.io/syzygy/guide.html
+[api]: https://japplin.github.io/syzygy/api.html
+[sample]: https://japplin.github.io/syzygy/sample.html
+[ownership]: https://japplin.github.io/syzygy/guide.html#ownership
+[cleanup]: https://japplin.github.io/syzygy/guide.html#lifetime
+[extensions]: https://japplin.github.io/syzygy/guide.html#extensions
+[transitions]: https://japplin.github.io/syzygy/guide.html#transitions
+[back]: https://japplin.github.io/syzygy/guide.html#back
+[testing]: https://japplin.github.io/syzygy/guide.html#testing
+[app]: sample/src/main/kotlin/syzygy/sample/App.kt
 [graphs]: sample/src/main/kotlin/syzygy/sample/Graphs.kt
+[navigator]: sample/src/main/kotlin/syzygy/sample/Navigator.kt
+[presentation]: sample/src/main/kotlin/syzygy/sample/AppPresentation.kt
 [presenters]: sample/src/main/kotlin/syzygy/sample/Presenters.kt
 [projections]: sample/src/main/kotlin/syzygy/sample/Projections.kt
-[metro-graph-lifecycle]: https://github.com/ZacSweers/metro/blob/1.6.0/docs/dependency-graphs.md#graph-lifecycle
-[molecule-testing]: https://github.com/cashapp/molecule#testing
-[transform-testing]: https://developer.android.com/topic/libraries/architecture/appstate/transform#test-transforms
+[states]: sample/src/main/kotlin/syzygy/sample/States.kt
+[pronunciation]: https://media.merriam-webster.com/audio/prons/en/us/mp3/s/syzygy01.mp3 "Hear Syzygy pronounced by Merriam-Webster"
+[galaxy-reference]: https://esahubble.org/images/potw2139a/

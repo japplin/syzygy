@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#090a0f">
+  <meta name="description" content="See how the Android sample aligns the Rename graph, presentation, and UI for the lifetime of one edit within Settings.">
+  <title>Sample · Syzygy</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+</head>
+<body class="docs">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header">
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/syzygy-logo.svg" alt="" width="40" height="40">Syzygy</a>
+      <nav id="nav" aria-label="Main">
+        <a href="guide.html">Guide</a>
+        <a href="api.html">API reference</a>
+        <a href="sample.html" aria-current="page">Sample</a>
+      </nav>
+      <div class="tools">
+        <button type="button" class="search" aria-haspopup="dialog" aria-label="Search documentation" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <span>Search docs</span><kbd>Ctrl K</kbd>
+        </button>
+        <a class="github" aria-label="Syzygy on GitHub" href="https://github.com/japplin/syzygy">
+          <svg width="23" height="23" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.39l-.01-1.49c-2.23.49-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.72-.49.06-.48.06-.48.8.06 1.22.82 1.22.82.71 1.23 1.87.88 2.33.67.07-.52.28-.88.51-1.08-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.74-3.66 3.94.29.25.54.74.54 1.5l-.01 2.31c0 .22.14.47.55.39A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        </a>
+        <button type="button" class="menu" aria-expanded="false" aria-controls="nav" aria-label="Navigation" hidden>
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M1 7h20M1 15h20"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="wrap layout">
+    <aside>
+      <nav aria-label="On this page">
+        <p class="label">Android sample</p>
+        <a href="#run">Run the app</a>
+        <a href="#root">Connect the compositions</a>
+        <a href="#visits">Navigate to Settings</a>
+        <a href="#rename">Open Rename</a>
+        <a href="#dismiss">Save or dismiss</a>
+        <a href="#verify">Verify the behavior</a>
+      </nav>
+    </aside>
+    <article>
+      <p class="label">Sample</p>
+      <h1>Follow the Rename dialog</h1>
+      <p class="lead">Follow a single edit through Settings. See how one Rename graph defines the boundary for the draft, the dialog, and all its controls.</p>
+
+      <section id="run">
+        <h2>Run the Android app</h2>
+        <p>Use JDK 21 and Android SDK Platform 37. Set <code>ANDROID_HOME</code> or <code>sdk.dir</code> in <code>local.properties</code>. Connect an Android device or start an emulator running API 26 or newer.</p>
+        <figure class="snippet">
+          <figcaption>From the repository root</figcaption>
+          <pre tabindex="0"><code class="shell">./gradlew :sample:installDebug</code></pre>
+        </figure>
+        <p>Launch <strong>Syzygy</strong>. You should see “Hello, Ada” and a timer. Tap <strong>Open Profile</strong>, <strong>Open Settings</strong>, then <strong>Rename</strong>. Enter Grace and tap <strong>Save</strong>. Press Back twice to see “Hello, Grace” on Home.</p>
+        <p>Each step shows the active graphs and what happens in their <a href="guide.html#trees">presentation and UI regions</a>. Notice which parts of Settings stay alive when you open and close Rename.</p>
+        <div class="trace">
+          <div class="tabs" aria-label="Rename walkthrough" hidden></div>
+          <figure>
+            <figcaption>Settings</figcaption>
+            <dl>
+              <div><dt>Dependency graphs</dt><dd>App → Settings</dd></div>
+              <div><dt>Presentation</dt><dd><code>rename = null</code></dd></div>
+              <div><dt>UI</dt><dd>Settings shows Ada</dd></div>
+            </dl>
+            <p>The Settings Syzygy is active. Its graph supplies a factory for Rename, ready for the first edit.</p>
+          </figure>
+          <figure>
+            <figcaption>Open</figcaption>
+            <dl>
+              <div><dt>Dependency graphs</dt><dd>App → Settings → Rename</dd></div>
+              <div><dt>Presentation</dt><dd><code>name = "Ada"</code></dd></div>
+              <div><dt>UI</dt><dd>Dialog opens with Ada</dd></div>
+            </dl>
+            <p>Opening Rename starts a child Syzygy. Its graph supplies the presenter that reads Ada from the shared repository and the projection that draws the dialog.</p>
+          </figure>
+          <figure>
+            <figcaption>Edit</figcaption>
+            <dl>
+              <div><dt>Dependency graphs</dt><dd>App → Settings → Rename</dd></div>
+              <div><dt>Presentation</dt><dd><code>name = "Grace"</code></dd></div>
+              <div><dt>UI</dt><dd>Dialog shows Grace</dd></div>
+            </dl>
+            <p>The draft changes within the same Rename Syzygy. Settings still shows Ada behind the dialog because the edit is local to Rename.</p>
+          </figure>
+          <figure>
+            <figcaption>Save</figcaption>
+            <dl>
+              <div><dt>Dependency graphs</dt><dd>App → Settings</dd></div>
+              <div><dt>Presentation</dt><dd><code>rename = null</code></dd></div>
+              <div><dt>UI</dt><dd>Settings shows Grace</dd></div>
+            </dl>
+            <p>Saving ends the Rename Syzygy. The child graph can close once presentation and UI have both released it. Settings stays open with the saved name.</p>
+          </figure>
+        </div>
+      </section>
+      <section id="root">
+        <h2>Connect the two compositions</h2>
+        <p>In <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/App.kt">App.kt</a>, <code>SyzygyApplication</code> owns a <code>ProjectionHost</code> and a coroutine scope. The app passes the host to the Metro root graph factory. Every graph extension inherits this binding.</p>
+        <figure class="snippet">
+          <figcaption>Graphs.kt · Root graph factory</figcaption>
+          <pre tabindex="0"><code class="kotlin">internal fun appGraphFactory(host: ProjectionHost): () -&gt; AppGraph {
+    val factory = createGraphFactory&lt;AppGraph.Factory&gt;()
+    return { factory.create(host) }
+}</code></pre>
+        </figure>
+        <p><a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/AppPresentation.kt">AppPresentation.kt</a> starts an AppState Transform composition. Inside it, the root <code>syzygy</code> call creates the graph and returns the app presenter’s <code>AppUiState</code>.</p>
+        <p>The Activity has a separate UI composition. It reads the latest state and calls <code>app.projectionHost.Project(it)</code> inside <code>AndroidBackHost</code>. Recreating the Activity reconnects the new UI to the existing presentation.</p>
+      </section>
+      <section id="visits">
+        <h2>Navigate to Settings</h2>
+        <p><a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/Navigator.kt">Navigator.kt</a> belongs to the sample. Each push adds a distinct <code>NavEntry</code>. The app presenter reads the current entry and uses it as the key for the selected screen.</p>
+        <figure class="snippet">
+          <figcaption>Presenters.kt · Settings branch</figcaption>
+          <pre tabindex="0"><code class="kotlin">Destination.Settings -&gt; syzygy(entry, settingsGraphFactory::create) { settings -&gt;
+    settings.presenter.present(entry)
+}</code></pre>
+        </figure>
+        <p>The stack remembers visits. Only the current screen’s presenter runs. Leaving Home cancels its timer. Returning to Home starts the count at zero, while the app-scoped <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/Data.kt">UserRepository</a> keeps the saved name.</p>
+        <p>Watch the Home Syzygy during the crossfade to Profile. Its presenter has stopped, yet Home is still visible. The UI keeps <code>HomeGraph</code> open until the fade finishes. The Profile Syzygy can already present and render its own screen.</p>
+        <p>The <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/Projections.kt">root projection</a> wraps <code>Project(output.screen)</code> in a Back scope. Only the incoming screen can handle Back during the transition.</p>
+      </section>
+      <section id="rename">
+        <h2>Open Rename</h2>
+        <p>The saved name belongs to the app. The open flag belongs to Settings. The draft belongs to one edit. The sample gives that edit a child <code>RenameScope</code> Syzygy under <code>SettingsScope</code>. The nullable field in <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/States.kt">States.kt</a> carries the child’s state.</p>
+        <figure class="snippet">
+          <figcaption>SettingsState</figcaption>
+          <pre tabindex="0"><code class="kotlin">data class SettingsState(
+    val displayName: String,
+    val onOpenRename: () -&gt; Unit,
+    val rename: RenameState?,
+)</code></pre>
+        </figure>
+        <p><a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/Presenters.kt">SettingsPresenter</a> uses Compose <code>remember</code> for the open flag. When the flag becomes true, <code>syzygy</code> creates the Rename Syzygy.</p>
+        <figure class="snippet">
+          <figcaption>SettingsPresenter · Inside present</figcaption>
+          <pre tabindex="0"><code class="kotlin">var renameOpen by remember { mutableStateOf(false) }
+val rename = if (renameOpen) {
+    syzygy(createGraph = renameGraphFactory::create) { child -&gt;
+        child.presenter.present(
+            isActive = { navigator.current === entry &amp;&amp; renameOpen },
+            onDismiss = { renameOpen = false },
+        )
+    }
+} else {
+    null
+}</code></pre>
+        </figure>
+        <p>The <a href="https://github.com/japplin/syzygy/blob/main/sample/src/main/kotlin/syzygy/sample/Graphs.kt">Rename graph</a> supplies a presenter and a projection for <code>RenameState</code>. The presenter remembers the draft. Settings passes the state through unchanged. The projection draws an <code>AlertDialog</code>, an <code>OutlinedTextField</code>, and two buttons. All of these composables belong to the same UI region.</p>
+        <figure class="snippet">
+          <figcaption>SettingsProjection · Inside project</figcaption>
+          <pre tabindex="0"><code class="kotlin">if (active) output.rename?.let { rename -&gt;
+    BackOverlay(order = 0, onBackPress = rename.onDismiss) {
+        Project(rename)
+    }
+}</code></pre>
+        </figure>
+        <p>Here <code>active</code> comes from <a href="api.html#active"><code>LocalProjectionActive.current</code></a>. The call to <code>Project(rename)</code> selects the child’s renderer because the Rename Syzygy produced that state. Only the <code>syzygy</code> call in presentation creates the child graph.</p>
+        <p>Extracting the text field into a separate composable would leave the <a href="guide.html#boundaries">graph boundary</a> unchanged. Dismiss and reopen Rename, though, and you get a fresh graph and draft. Both edits use the same scope name.</p>
+      </section>
+      <section id="dismiss">
+        <h2>Save or dismiss</h2>
+        <ul>
+          <li><strong>Back or Cancel</strong> dismisses the dialog. The local draft goes away, and Settings still shows the previous name.</li>
+          <li><strong>Save</strong> trims a nonblank draft, updates the shared repository, then dismisses. The presenter returns <code>rename = null</code>. The UI removes the overlay.</li>
+          <li><strong>Back from Settings</strong> reaches the screen callback. It pops only if the captured entry is still current. This protects the new screen from a late callback.</li>
+        </ul>
+        <p>The presenter checks <code>isActive()</code> before applying a dialog action. That callback reads current application state, independently of the UI’s projection activity flag.</p>
+        <p>Try recreating the Activity with a draft open. The draft stays in the running presenter composition. The sample stores names in memory, so restarting the process resets the name to Ada.</p>
+      </section>
+      <section id="verify">
+        <h2>Verify the behavior</h2>
+        <figure class="snippet">
+          <figcaption>Local tests and Android device tests</figcaption>
+          <pre tabindex="0"><code class="shell">./gradlew :sample:testDebugUnitTest
+./gradlew :sample:connectedDebugAndroidTest</code></pre>
+        </figure>
+        <p><a href="https://github.com/japplin/syzygy/tree/main/sample/src/test/kotlin/syzygy/sample">Local tests</a> check the visit stack and the Home timer. <a href="https://github.com/japplin/syzygy/tree/main/sample/src/androidTest/kotlin/syzygy/sample">Device tests</a> cover the dialog, Activity recreation, input and Back during a transition, and closing the outgoing graph after its exit animation.</p>
+        <p>See <a href="https://github.com/japplin/syzygy/blob/main/BUILDING.md">BUILDING.md</a> for the library suites and <a href="https://github.com/japplin/syzygy/tree/main/sample">the sample project</a> for all source files.</p>
+      </section>
+      <a class="next" href="guide.html">Read the integration guide <span class="arrow" aria-hidden="true">→</span></a>
+    </article>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/syzygy-logo.svg" alt="" width="31" height="31">Syzygy</a>
+      <a class="audio" href="https://media.merriam-webster.com/audio/prons/en/us/mp3/s/syzygy01.mp3" aria-label="Hear Syzygy pronounced by Merriam-Webster">SIZ-uh-jee
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 8h3l4-4v12l-4-4H2ZM12 7a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>
+      </a>
+      <nav aria-label="Footer">
+        <a href="guide.html">Guide</a>
+        <a href="api.html">API reference</a>
+        <a href="sample.html">Sample</a>
+        <a href="https://github.com/japplin/syzygy">GitHub ↗</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

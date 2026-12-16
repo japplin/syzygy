@@ -4,80 +4,176 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#090c14">
-  <meta name="description" content="Syzygy aligns dependency graphs, composable presenters, and their UI in Compose apps for Android and JVM.">
-  <title>Syzygy for Compose</title>
-  <link rel="icon" href="assets/syzygy-logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="site.css?v=2">
+  <meta name="theme-color" content="#090a0f">
+  <meta name="description" content="Align lifetimes across dependency graphs, presentation, and UI in Compose. Each Syzygy has one graph and can include dimensions of your own, such as tracing.">
+  <title>Syzygy · Three trees. One Syzygy.</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header wrap">
-    <a class="wordmark" href="./">Syzygy</a>
-    <nav aria-label="Main navigation">
-      <a href="#example">Example</a>
-      <a href="https://github.com/japplin/syzygy">GitHub</a>
-    </nav>
+<body class="landing">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header">
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/syzygy-logo.svg" alt="" width="40" height="40">Syzygy</a>
+      <nav id="nav" aria-label="Main">
+        <a href="guide.html">Guide</a>
+        <a href="api.html">API reference</a>
+        <a href="sample.html">Sample</a>
+      </nav>
+      <div class="tools">
+        <button type="button" class="search" aria-haspopup="dialog" aria-label="Search documentation" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <span>Search docs</span><kbd>Ctrl K</kbd>
+        </button>
+        <a class="github" aria-label="Syzygy on GitHub" href="https://github.com/japplin/syzygy">
+          <svg width="23" height="23" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.39l-.01-1.49c-2.23.49-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.72-.49.06-.48.06-.48.8.06 1.22.82 1.22.82.71 1.23 1.87.88 2.33.67.07-.52.28-.88.51-1.08-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.74-3.66 3.94.29.25.54.74.54 1.5l-.01 2.31c0 .22.14.47.55.39A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        </a>
+        <button type="button" class="menu" aria-expanded="false" aria-controls="nav" aria-label="Navigation" hidden>
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M1 7h20M1 15h20"/></svg>
+        </button>
+      </div>
+    </div>
   </header>
-
-  <main class="wrap" id="main">
+  <main id="main">
     <section class="hero" aria-labelledby="title">
-      <div class="hero-copy">
-        <p class="label">Android &amp; JVM</p>
-        <h1 id="title">Align your<br class="hero-break"> Compose app.</h1>
-        <p class="intro">Syzygy ties a branch&rsquo;s dependency graph to the presenter that produces its state and the UI that renders it.</p>
-        <a class="button" href="https://github.com/japplin/syzygy#readme">Read the guide</a>
+      <img class="sky" src="assets/orbit.webp" alt="" width="2400" height="1615" fetchpriority="high">
+      <div class="wrap">
+        <p class="label">Compose for Android &amp; JVM</p>
+        <h1 id="title">Three trees.<br>One <em>Syzygy.</em></h1>
+        <p class="lead">In astronomy, a syzygy is the alignment of three or more celestial bodies. In Compose, a Syzygy aligns lifetimes across dependency graphs, presentation, and UI.</p>
+        <div class="actions">
+          <a class="button" href="guide.html">Get started <span class="arrow" aria-hidden="true">→</span></a>
+          <a class="button secondary" href="#example">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 7-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg>
+            See example
+          </a>
+        </div>
       </div>
-      <img class="hero-art" src="assets/syzygy-logo-nebula.png" width="512" height="512" alt="Three bright stars aligned in a band of galactic dust.">
     </section>
-
-    <section class="section example" id="example" aria-labelledby="example-title">
-      <div>
-        <h2 id="example-title">One graph per branch</h2>
-        <p>Call <code>alignGraph</code> inside <code>syzygy</code> and return your presenter&rsquo;s state. Compose keeps the graph across recompositions. Changing the key replaces the branch and its descendants.</p>
-        <p>In the Android sample, Settings creates a child graph for Rename. The graph supplies the presenter, and the presenter&rsquo;s state selects the dialog renderer. During an exit transition, a projection keeps its graph open until Compose removes the outgoing UI.</p>
-        <a href="https://github.com/japplin/syzygy/tree/main/sample">Explore the Android sample</a>
+    <section class="dimensions band" id="dimensions" aria-labelledby="dimensions-title">
+      <div class="wrap">
+        <p class="label">Built-in dimensions</p>
+        <h2 id="dimensions-title">One graph defines the boundary.</h2>
+        <div class="dimension-intro">
+          <p>Each Syzygy aligns one graph’s lifetime with regions of two other trees. Its presentation region can include several composable presenters. Its UI region can include several projections and their composables.</p>
+          <label class="switch"><input type="checkbox" role="switch" aria-controls="scopes">Show tracing</label>
+        </div>
+        <table id="scopes" class="scopes">
+          <caption>Each graph defines a Syzygy. The search feature lives inside a signed-in session, which lives inside the app.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Dependency graphs</th>
+              <th scope="col">Presentation</th>
+              <th scope="col">UI</th>
+              <th scope="col" class="extra">Tracing</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">AppGraph<small>AppScope</small></th>
+              <td data-label="Presentation">Observe the session and choose the app state</td>
+              <td data-label="UI">App theme and scaffold</td>
+              <td data-label="Tracing" class="extra">Root span</td>
+            </tr>
+            <tr>
+              <th scope="row">LoggedInGraph<small>LoggedInScope</small></th>
+              <td data-label="Presentation">Load the user and observe the inbox</td>
+              <td data-label="UI">Navigation rail and account menu</td>
+              <td data-label="Tracing" class="extra">Session span</td>
+            </tr>
+            <tr>
+              <th scope="row">SearchGraph<small>FeatureScope</small></th>
+              <td data-label="Presentation">Manage the query, apply filters, and load results</td>
+              <td data-label="UI">Search bar, filters projection, and results projection</td>
+              <td data-label="Tracing" class="extra">Search span</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="extension">You can add your own dimensions. In this example, tracing adds a span to each Syzygy. A new search gets its own span under the session span.</p>
+        <a class="more" href="guide.html#extensions">Extending the alignment <span class="arrow" aria-hidden="true">→</span></a>
       </div>
-      <figure class="code-example">
-        <figcaption>A document-scoped presenter</figcaption>
-        <pre tabindex="0"><code><span class="annotation">@Composable</span>
-<span class="keyword">fun</span> presentDocument(
-    factory: EditorGraph.Factory,
-    documentId: String,
-): EditorState {
-    <span class="keyword">return</span> syzygy(key = documentId) {
-        <span class="keyword">val</span> graph = alignGraph {
-            factory.create(documentId)
-        }
-        graph.presenter.present()
+    </section>
+    <section class="example band" id="example" aria-labelledby="example-title">
+      <div class="wrap split">
+        <div>
+          <p class="label">Android sample</p>
+          <h2 id="example-title">A Syzygy for one edit.</h2>
+          <p>Opening Rename starts a child Syzygy inside Settings. Its <code>RenameGraph</code> supplies the presenter that owns the draft and the projection that draws the dialog.</p>
+          <p>The text field and buttons share that graph. Each keystroke updates plain Kotlin state. When the edit ends, the dialog and its dependencies can go away while Settings stays open.</p>
+          <a class="more" href="sample.html">Follow the Rename dialog <span class="arrow" aria-hidden="true">→</span></a>
+        </div>
+        <div class="editor">
+          <div class="tabs" aria-label="Rename example" hidden></div>
+          <figure class="snippet">
+            <figcaption>Graph</figcaption>
+            <pre tabindex="0"><code class="kotlin">@GraphExtension(RenameScope::class)
+interface RenameGraph : ProjectionRegistry {
+    val presenter: RenamePresenter
+
+    @GraphExtension.Factory
+    fun interface Factory {
+        fun create(): RenameGraph
     }
 }</code></pre>
-      </figure>
+          </figure>
+          <figure class="snippet" data-initial>
+            <figcaption>Presentation</figcaption>
+            <pre tabindex="0"><code class="kotlin">val rename = if (renameOpen) {
+    syzygy(
+        createGraph = renameGraphFactory::create,
+    ) { child -&gt;
+        child.presenter.present(
+            isActive = {
+                navigator.current === entry &amp;&amp; renameOpen
+            },
+            onDismiss = { renameOpen = false },
+        )
+    }
+} else null</code></pre>
+          </figure>
+          <figure class="snippet">
+            <figcaption>UI</figcaption>
+            <pre tabindex="0"><code class="kotlin">val active = LocalProjectionActive.current
+if (active) output.rename?.let { rename -&gt;
+    BackOverlay(
+        order = 0,
+        onBackPress = rename.onDismiss,
+    ) {
+        Project(rename)
+    }
+}</code></pre>
+          </figure>
+        </div>
+      </div>
     </section>
-
-    <section class="section" aria-labelledby="modules-title">
-      <h2 id="modules-title">Modules</h2>
-      <dl class="modules">
+    <section class="modules band" aria-labelledby="modules-title">
+      <div class="wrap split">
         <div>
-          <dt><a href="https://github.com/japplin/syzygy/tree/main/syzygy"><code>syzygy</code></a></dt>
-          <dd>The alignment DSL and graph lifecycle.</dd>
+          <p class="label">Modules</p>
+          <h2 id="modules-title">Choose what you need.</h2>
+          <p>Core aligns the dependency graph and presentation trees. Add projections to extend that alignment to the UI tree in a separate composition.</p>
         </div>
-        <div>
-          <dt><a href="https://github.com/japplin/syzygy/tree/main/syzygy-projection"><code>syzygy-projection</code></a></dt>
-          <dd>Match state to composables and keep outgoing graphs open during transitions.</dd>
+        <div class="links">
+          <a href="api.html#syzygy"><strong>syzygy</strong> <span class="arrow" aria-hidden="true">→</span><span>Align a graph with a presenter and manage its lifetime.</span></a>
+          <a href="api.html#projection"><strong>syzygy-projection</strong> <span class="arrow" aria-hidden="true">→</span><span>Render state, animate changes, and handle Back. Includes the core module.</span></a>
         </div>
-        <div>
-          <dt><a href="https://github.com/japplin/syzygy/tree/main/syzygy-navigation"><code>syzygy-navigation</code></a></dt>
-          <dd>An observable navigation stack and Compose Back handling.</dd>
-        </div>
-      </dl>
-      <a href="https://github.com/japplin/syzygy/blob/main/BUILDING.md">Build the library and run the sample</a>
+      </div>
     </section>
   </main>
-
-  <footer class="site-footer wrap">
-    <span>Syzygy for Compose</span>
-    <a href="https://github.com/japplin/syzygy">View source on GitHub</a>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/syzygy-logo.svg" alt="" width="31" height="31">Syzygy</a>
+      <a class="audio" href="https://media.merriam-webster.com/audio/prons/en/us/mp3/s/syzygy01.mp3" aria-label="Hear Syzygy pronounced by Merriam-Webster">SIZ-uh-jee
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 8h3l4-4v12l-4-4H2ZM12 7a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>
+      </a>
+      <nav aria-label="Footer">
+        <a href="guide.html">Guide</a>
+        <a href="api.html">API reference</a>
+        <a href="sample.html">Sample</a>
+        <a href="https://github.com/japplin/syzygy">GitHub ↗</a>
+      </nav>
+    </div>
   </footer>
 </body>
 </html>
