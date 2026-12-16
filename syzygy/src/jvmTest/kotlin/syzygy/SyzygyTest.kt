@@ -10,15 +10,17 @@ import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.retain.LocalRetainedValuesStoreProvider
 import androidx.compose.runtime.retain.ManagedRetainedValuesStore
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withCompositionLocal
 import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SyzygyTest {
@@ -27,10 +29,8 @@ class SyzygyTest {
         val created = mutableListOf<Any>()
         var count by mutableStateOf(0)
         val state = transform(initialValue = "", scope = backgroundScope, dispatcher = testDispatcher) {
-            syzygy {
-                alignGraph { Any().also(created::add) }
-                syzygy {
-                    alignGraph { Any().also(created::add) }
+            syzygy(createGraph = { Any().also(created::add) }) {
+                syzygy(createGraph = { Any().also(created::add) }) {
                     "count = $count"
                 }
             }
@@ -58,10 +58,8 @@ class SyzygyTest {
             transform(initialValue = Unit, scope = backgroundScope, dispatcher = testDispatcher) {
                 if (show) {
                     LocalRetainedValuesStoreProvider(store) {
-                        syzygy {
-                            val root = alignGraph { CloseableGraph("root", events) }
-                            syzygy {
-                                val child = alignGraph { CloseableGraph("child", events) }
+                        syzygy(createGraph = { CloseableGraph("root", events) }) { root ->
+                            syzygy(createGraph = { CloseableGraph("child", events) }) { child ->
                                 SideEffect { presented += root to child }
                             }
                         }
@@ -92,7 +90,49 @@ class SyzygyTest {
     }
 
     @Test
-    fun rememberAlignedReusesAValueUntilTheGraphAlignmentChanges() = transformTest {
+    fun newFactoryInputsDoNotRedefineAnExistingGraph() = transformTest {
+        val created = mutableListOf<String>()
+        var name by mutableStateOf("first")
+        val state = transform<Pair<String, String>?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
+            val input = name
+            syzygy(createGraph = { input.also(created::add) }) { graph ->
+                input to graph
+            }
+        }
+
+        advance()
+        assertEquals("first" to "first", state.value)
+        name = "second"
+        advance()
+        assertEquals("second" to "first", state.value)
+        assertEquals(listOf("first"), created)
+    }
+
+    @Test
+    fun replacingTheFactoryKeepsTheGraphUntilTheKeyChanges() = transformTest {
+        val events = mutableListOf<String>()
+        val first = { CloseableGraph("first", events) }
+        val second = { CloseableGraph("second", events) }
+        var useSecond by mutableStateOf(false)
+        var version by mutableStateOf(0)
+        val state = transform<CloseableGraph?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
+            syzygy(version, if (useSecond) second else first) { it }
+        }
+
+        advance()
+        val original = checkNotNull(state.value)
+        useSecond = true
+        advance()
+        assertSame(original, state.value)
+        assertEquals(listOf("align first"), events)
+
+        version++
+        advance()
+        assertEquals(listOf("align first", "leave first", "close first", "align second"), events)
+    }
+
+    @Test
+    fun rememberReusesAValueUntilTheSyzygyKeyChanges() = transformTest {
         data class Graph(val name: String)
         val first = Graph("graph")
         val second = first.copy()
@@ -103,9 +143,9 @@ class SyzygyTest {
             scope = backgroundScope,
             dispatcher = testDispatcher,
         ) {
-            syzygy {
-                if (step < 2) alignGraph { first } else alignGraph { second }
-                val value = rememberAligned { graph ->
+            val useFirst = step < 2
+            syzygy(key = useFirst, createGraph = { if (useFirst) first else second }) { graph ->
+                val value = remember {
                     calculations += graph
                     calculations.size
                 }
@@ -133,10 +173,8 @@ class SyzygyTest {
         val events = mutableListOf<String>()
         val state = transform(initialValue = "", scope = backgroundScope, dispatcher = testDispatcher) {
             val key = rootKey
-            syzygy(key) {
-                alignGraph { CloseableGraph(key, events) }
-                syzygy {
-                    alignGraph { CloseableGraph("$key child", events) }
+            syzygy(key, createGraph = { CloseableGraph(key, events) }) {
+                syzygy(createGraph = { CloseableGraph("$key child", events) }) {
                     key
                 }
             }
@@ -165,19 +203,22 @@ class SyzygyTest {
     }
 
     @Test
-    fun strategyCanEnterAChildBeforeAlignGraphReturns() {
+    fun strategyCanEnterAChildBeforeContentRuns() {
         val child = Any()
-        val root = object : HasAlignmentStrategy {
-            override val alignmentStrategy = AlignmentStrategy {
-                syzygy {
-                    assertSame(child, alignGraph { child })
-                }
+        val root = object : AlignmentStrategy {
+            @Composable
+            override fun <Result> align(
+                retainGraph: () -> AutoCloseable,
+                content: @Composable () -> Result,
+            ): Result {
+                syzygy(createGraph = { child }) { assertSame(child, it) }
+                return content()
             }
         }
 
         compose {
-            val output: String? = syzygy {
-                assertSame(root, alignGraph { root })
+            val output: String? = syzygy(createGraph = { root }) { graph ->
+                assertSame(root, graph)
                 null
             }
             assertNull(output)
@@ -185,123 +226,62 @@ class SyzygyTest {
     }
 
     @Test
-    fun ancestorStrategiesRunBeforeTheGraphsOwnStrategyAndStayInTheirBranch() {
+    fun strategiesWrapTheirOwnContentAndProvideScopedComposeLocals() {
+        val local = staticCompositionLocalOf<String?> { null }
         val events = mutableListOf<String>()
-        val root = object : HasChildAlignmentStrategy {
-            override val childAlignmentStrategy = AlignmentStrategy { events += "root" }
-        }
-        val branch = object : HasChildAlignmentStrategy {
-            override val childAlignmentStrategy = AlignmentStrategy { events += "branch" }
-        }
-        val leaf = object : HasAlignmentStrategy {
-            override val alignmentStrategy = AlignmentStrategy { events += "leaf" }
+        class Graph(val name: String) : AlignmentStrategy {
+            @Composable
+            override fun <Result> align(
+                retainGraph: () -> AutoCloseable,
+                content: @Composable () -> Result,
+            ): Result {
+                events += "enter $name"
+                val result = withCompositionLocal(local provides name, content)
+                events += "exit $name $result"
+                return result
+            }
         }
 
         compose {
-            syzygy {
-                alignGraph { root }
-                syzygy {
-                    alignGraph { branch }
-                    syzygy { assertSame(leaf, alignGraph { leaf }) }
-                }
-                syzygy { assertSame(leaf, alignGraph { leaf }) }
-            }
-        }
-
-        assertEquals(listOf("root", "root", "branch", "leaf", "root", "leaf"), events)
-    }
-
-    @Test
-    fun closesStrategiesOnceWhenTheirOwningGraphRetires() = transformTest {
-        val closed = mutableListOf<String>()
-        var rootKey by mutableStateOf(0)
-        var showChild by mutableStateOf(true)
-        transform(initialValue = Unit, scope = backgroundScope, dispatcher = testDispatcher) {
-            val index = rootKey
-            syzygy(index) {
-                alignGraph { StrategyOwner("root $index", closed) }
-                if (showChild) {
-                    syzygy {
-                        val child = alignGraph { StrategyOwner("child", closed) }
-                        assertTrue(child.name == "child")
-                    }
-                }
-            }
-        }
-
-        advance()
-        assertTrue(closed.isEmpty())
-
-        showChild = false
-        advance()
-        assertEquals(listOf("strategy child", "graph child"), closed)
-
-        showChild = true
-        advance()
-        rootKey++
-        advance()
-        assertEquals(
-            listOf("strategy child", "graph child", "strategy child", "graph child", "strategy root 0", "graph root 0"),
-            closed,
-        )
-    }
-
-    @Test
-    fun requiresAlignmentBeforeReturningAndBeforeEnteringAChild() {
-        val missing = assertThrows(IllegalStateException::class.java) {
-            compose { assertEquals(42, syzygy { 42 }) }
-        }
-        val earlyChild = assertThrows(IllegalStateException::class.java) {
-            compose {
-                syzygy {
-                    syzygy { error("child block should not start") }
-                    alignGraph { Any() }
-                }
-            }
-        }
-
-        assertTrue(missing.message.orEmpty().contains("Call alignGraph"))
-        assertEquals(missing.message, earlyChild.message)
-    }
-
-    @Test
-    fun requiresAlignmentOnEveryEvaluation() {
-        val earlyChild = assertThrows(IllegalStateException::class.java) {
-            transformTest {
-                var enterChildEarly by mutableStateOf(false)
-                val state = transform(initialValue = 0, scope = backgroundScope, dispatcher = testDispatcher) {
-                    syzygy {
-                        if (enterChildEarly) {
-                            syzygy { error("child block should not start") }
-                        }
-                        alignGraph { Any() }
+            val result = syzygy(createGraph = { Graph("root") }) { root ->
+                assertEquals(root.name, local.current)
+                val childResult = syzygy(createGraph = { Graph("child") }) { child ->
+                    assertEquals(child.name, local.current)
+                    syzygy(createGraph = ::Any) {
+                        assertEquals("child", local.current)
                         42
                     }
                 }
-
-                advance()
-                assertEquals(42, state.value)
-                enterChildEarly = true
-                advance()
+                assertEquals("root", local.current)
+                childResult + 1
             }
+            assertEquals(43, result)
+            assertNull(local.current)
         }
-
-        assertTrue(earlyChild.message.orEmpty().contains("Call alignGraph"))
+        assertEquals(listOf("enter root", "enter child", "exit child 42", "exit root 43"), events)
     }
 
     @Test
-    fun abandonsAJustCreatedGraphWhenAlignmentFails() {
-        val events = mutableListOf<String>()
-        val duplicate = assertThrows(IllegalStateException::class.java) {
+    fun failedFactoryDoesNotRunContent() {
+        val failure = assertThrows(IllegalStateException::class.java) {
             compose {
-                syzygy {
-                    alignGraph { CloseableGraph("first", events) }
-                    alignGraph { error("second factory should not run") }
-                }
+                val factory: () -> Any = { error("factory failed") }
+                syzygy(createGraph = factory) { error("content should not run") }
+            }
+        }
+        assertEquals("factory failed", failure.message)
+    }
+
+    @Test
+    fun abandonsAJustCreatedGraphWhenContentFails() {
+        val events = mutableListOf<String>()
+        val failure = assertThrows(IllegalStateException::class.java) {
+            compose {
+                syzygy(createGraph = { CloseableGraph("first", events) }) { error("content failed") }
             }
         }
 
-        assertTrue(duplicate.message.orEmpty().contains("only once"))
+        assertEquals("content failed", failure.message)
         assertEquals(listOf("close first"), events)
     }
 
@@ -320,36 +300,21 @@ class SyzygyTest {
 private class CloseableGraph(
     private val name: String,
     private val events: MutableList<String>,
-) : AutoCloseable, HasAlignmentStrategy {
-    override val alignmentStrategy = AlignmentStrategy {
+) : AutoCloseable, AlignmentStrategy {
+    @Composable
+    override fun <Result> align(
+        retainGraph: () -> AutoCloseable,
+        content: @Composable () -> Result,
+    ): Result {
         DisposableEffect(Unit) {
             events.add("align $name")
             onDispose { events.add("leave $name") }
         }
+        return content()
     }
 
     override fun close() {
         events.add("close $name")
-    }
-}
-
-private class StrategyOwner(
-    val name: String,
-    private val closed: MutableList<String>,
-) : HasAlignmentStrategy, HasChildAlignmentStrategy, AutoCloseable {
-    override val alignmentStrategy = object : AlignmentStrategy {
-        @Composable
-        override fun align(graph: Any) = Unit
-
-        override fun close() {
-            closed += "strategy $name"
-        }
-    }
-
-    override val childAlignmentStrategy = alignmentStrategy
-
-    override fun close() {
-        closed += "graph $name"
     }
 }
 

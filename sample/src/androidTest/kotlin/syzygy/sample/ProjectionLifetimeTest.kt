@@ -25,8 +25,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import syzygy.HasAlignmentStrategy
-import syzygy.HasChildAlignmentStrategy
+import syzygy.projection.BackHost
+import syzygy.projection.BackOverlay
 import syzygy.projection.Project
 import syzygy.projection.Projection
 import syzygy.projection.ProjectionHost
@@ -41,10 +41,18 @@ class ProjectionLifetimeTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun closesTheOutgoingGraphAfterTheExitAnimation() {
+    fun closesTheOutgoingGraphAfterTheExitAnimation() = checkExit(sharedOutput = false)
+
+    @Test
+    fun outgoingAndIncomingGraphsCanRenderTheSameInstance() = checkExit(sharedOutput = true)
+
+    private fun checkExit(sharedOutput: Boolean) {
         val host = ProjectionHost()
+        val backHost = BackHost()
+        val handledBack = mutableListOf<Int>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val closed = mutableListOf<Int>()
+        val shared = ScreenOutput(0)
         var route by mutableIntStateOf(0)
         try {
             compose.activityRule.scenario.onActivity { activity ->
@@ -53,31 +61,40 @@ class ProjectionLifetimeTest {
                     scope = scope,
                     dispatcher = Dispatchers.Main.immediate,
                 ) {
-                    syzygy {
-                        alignGraph { AppGraph(host) }
+                    syzygy(createGraph = { AppGraph(host) }) {
                         val index = route
-                        val screen = syzygy(key = index) {
-                            alignGraph { ScreenGraph(index, closed) }
-                            ScreenOutput(index)
+                        val screen = syzygy(index, createGraph = {
+                            ScreenGraph(host, index, closed) { handledBack += index }
+                        }) {
+                            if (sharedOutput) shared else ScreenOutput(index)
                         }
-                        AppOutput(screen)
+                        AppOutput(index, screen)
                     }
                 }
                 activity.setContent {
-                    val state by presentation
-                    state?.let { host.Project(it) }
+                    backHost.Content {
+                        val state by presentation
+                        state?.let { host.Project(it) }
+                    }
                 }
             }
 
             compose.onNodeWithText("Route 0").assertExists()
             compose.mainClock.autoAdvance = false
-            compose.runOnUiThread { route = 1 }
+            compose.runOnUiThread {
+                backHost.dispatchBack()
+                route = 1
+            }
             compose.waitUntil(5_000) {
                 compose.mainClock.advanceTimeByFrame()
                 compose.onAllNodesWithText("Route 1").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("Route 0").assertExists()
-            compose.runOnUiThread { assertEquals(emptyList<Int>(), closed) }
+            compose.runOnUiThread {
+                backHost.dispatchBack()
+                assertEquals(listOf(0, 1), handledBack)
+                assertEquals(emptyList<Int>(), closed)
+            }
 
             compose.mainClock.autoAdvance = true
             compose.waitUntil(5_000) {
@@ -91,13 +108,10 @@ class ProjectionLifetimeTest {
         }
     }
 
-    private data class AppOutput(val screen: ScreenOutput)
+    private data class AppOutput(val route: Int, val screen: ScreenOutput)
     private data class ScreenOutput(val index: Int)
 
-    private class AppGraph(host: ProjectionHost) :
-        ProjectionRegistry, HasAlignmentStrategy, HasChildAlignmentStrategy {
-        override val alignmentStrategy = host
-        override val childAlignmentStrategy = host
+    private class AppGraph(override val projectionHost: ProjectionHost) : ProjectionRegistry {
         override val projections: Map<KClass<*>, Projection<*>> = mapOf(
             AppOutput::class to object : Projection<AppOutput> {
                 @Composable
@@ -107,18 +121,25 @@ class ProjectionLifetimeTest {
             },
         )
         override val projectionTransitions = setOf(projectionTransition<AppOutput> { old, new ->
-            if (old.screen != new.screen) fadeIn(tween(1_000)) togetherWith fadeOut(tween(1_000)) else null
+            if (old.route != new.route) fadeIn(tween(1_000)) togetherWith fadeOut(tween(1_000)) else null
         })
     }
 
-    private class ScreenGraph(private val index: Int, private val closed: MutableList<Int>) :
-        ProjectionRegistry, AutoCloseable {
+    private class ScreenGraph(
+        override val projectionHost: ProjectionHost,
+        private val index: Int,
+        private val closed: MutableList<Int>,
+        private val onBack: () -> Unit,
+    ) : ProjectionRegistry, AutoCloseable {
         override val projections: Map<KClass<*>, Projection<*>> = mapOf(
             ScreenOutput::class to object : Projection<ScreenOutput> {
                 @Composable
                 override fun project(output: ScreenOutput) {
                     check(index !in closed) { "Tried to render a closed graph." }
-                    Text("Route ${output.index}")
+                    // The outgoing overlay would win on draw order alone.
+                    BackOverlay(order = -index, onBackPress = onBack) {
+                        Text("Route $index")
+                    }
                 }
             },
         )

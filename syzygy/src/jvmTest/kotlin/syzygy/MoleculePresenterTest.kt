@@ -17,11 +17,10 @@ class MoleculePresenterTest {
         var graphClosures = 0
 
         moleculeFlow(RecompositionMode.Immediate) {
-            syzygy {
-                val graph = alignGraph {
-                    graphCreations++
-                    CounterGraph { graphClosures++ }
-                }
+            syzygy(createGraph = {
+                graphCreations++
+                CounterGraph { graphClosures++ }
+            }) { graph ->
                 CounterState(graph.count) { graph.count++ }
             }
         }.test {

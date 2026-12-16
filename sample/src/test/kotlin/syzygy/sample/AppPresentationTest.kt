@@ -9,7 +9,7 @@ import syzygy.projection.ProjectionHost
 class AppPresentationTest {
     @Test
     fun returningHomeStartsANewTimer() = transformTest {
-        val presentation = createAppPresentation(ProjectionHost(), backgroundScope, testDispatcher)
+        val presentation = createAppPresentation(appGraphFactory(ProjectionHost()), backgroundScope, testDispatcher)
 
         advance()
         val home = checkNotNull(presentation.value).screen as HomeState

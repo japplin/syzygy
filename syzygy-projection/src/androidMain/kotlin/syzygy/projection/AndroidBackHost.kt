@@ -1,4 +1,4 @@
-package syzygy.navigation
+package syzygy.projection
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable

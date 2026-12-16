@@ -13,45 +13,43 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import syzygy.AlignmentStrategy
-import syzygy.HasAlignmentStrategy
-import syzygy.HasChildAlignmentStrategy
 import syzygy.syzygy
 
 class ProjectionAlignmentTest {
     @Test
     fun siblingGraphsRenderTheSameTypeUsingTheirOwnCompleteRegistries() = transformTest {
+        val host = ProjectionHost()
         val rendered = mutableListOf<String>()
         val rowProjection = Row::class to RowProjection(rendered)
-        val screen = Screen(Row("shared"))
-        val presentation = transform<Pair<Projected<Screen>, Projected<Screen>>?>(
+        data class Split(val left: Screen, val right: Screen)
+        val split = object : Projection<Split> {
+            @Composable
+            override fun project(output: Split) {
+                Project(output.left)
+                Project(output.right)
+            }
+        }
+        val presentation = transform<Split?>(
             initialValue = null,
             scope = backgroundScope,
             dispatcher = testDispatcher,
         ) {
-            syzygy {
-                alignGraph { ProjectionRoot() }
-                val left = syzygy {
-                    alignGraph {
-                        Graph(rowProjection, Screen::class to ScreenProjection("left", rendered))
-                    }
-                    projected(screen)
+            syzygy(createGraph = { Graph(host, Split::class to split) }) {
+                val left = syzygy(createGraph = {
+                    Graph(host, rowProjection, Screen::class to ScreenProjection("left", rendered))
+                }) {
+                    Screen(Row("shared"))
                 }
-                val right = syzygy {
-                    alignGraph {
-                        Graph(rowProjection, Screen::class to ScreenProjection("right", rendered))
-                    }
-                    projected(screen)
+                val right = syzygy(createGraph = {
+                    Graph(host, rowProjection, Screen::class to ScreenProjection("right", rendered))
+                }) {
+                    Screen(Row("shared"))
                 }
-                left to right
+                Split(left, right)
             }
         }
-
-        advance()
-        val (left, right) = checkNotNull(presentation.value)
         transform(initialValue = Unit, scope = backgroundScope, dispatcher = testDispatcher) {
-            Project(left)
-            Project(right)
+            presentation.value?.let { host.Project(it) }
         }
 
         advance()
@@ -78,22 +76,15 @@ class ProjectionAlignmentTest {
             scope = backgroundScope,
             dispatcher = testDispatcher,
         ) {
-            syzygy {
-                alignGraph {
-                    object : ProjectionRegistry, HasAlignmentStrategy, HasChildAlignmentStrategy {
-                        override val projections: Map<KClass<*>, Projection<*>> = mapOf(appProjection)
-                        override val alignmentStrategy = host
-                        override val childAlignmentStrategy = host
-                    }
-                }
+            syzygy(createGraph = { Graph(host, appProjection) }) {
                 val index = route
-                val screen = syzygy(key = index) {
-                    val screenProjection = Screen::class to ScreenProjection("route $index", rendered)
-                    alignGraph {
-                        Graph(appProjection, screenProjection) { closed += index }
-                    }
-                    val row = syzygy {
-                        alignGraph { Graph(appProjection, screenProjection, Row::class to RowProjection(rendered)) }
+                val screenProjection = Screen::class to ScreenProjection("route $index", rendered)
+                val screen = syzygy(key = index, createGraph = {
+                    Graph(host, appProjection, screenProjection) { closed += index }
+                }) {
+                    val row = syzygy(createGraph = {
+                        Graph(host, appProjection, screenProjection, Row::class to RowProjection(rendered))
+                    }) {
                         Row("from $index")
                     }
                     Screen(row)
@@ -135,29 +126,27 @@ class ProjectionAlignmentTest {
             scope = backgroundScope,
             dispatcher = testDispatcher,
         ) {
-            syzygy {
-                alignGraph { ProjectionRoot(host) }
-                val left = syzygy {
-                    alignGraph {
-                        Graph(
-                            Screen::class to ScreenProjection("outer", rendered),
-                            rowProjection,
-                        )
-                    }
-                    syzygy {
-                        alignGraph {
-                            Graph(rowProjection, Screen::class to ScreenProjection("left", rendered))
-                        }
+            syzygy(createGraph = { Graph(host) }) {
+                val left = syzygy(createGraph = {
+                    Graph(
+                        host,
+                        Screen::class to ScreenProjection("outer", rendered),
+                        rowProjection,
+                    )
+                }) {
+                    syzygy(createGraph = {
+                        Graph(host, rowProjection, Screen::class to ScreenProjection("left", rendered))
+                    }) {
                         Screen(Row("shared"))
                     }
                 }
-                val right = syzygy {
-                    alignGraph {
-                        Graph(
-                            Screen::class to ScreenProjection("right", rendered),
-                            rowProjection,
-                        )
-                    }
+                val right = syzygy(createGraph = {
+                    Graph(
+                        host,
+                        Screen::class to ScreenProjection("right", rendered),
+                        rowProjection,
+                    )
+                }) {
                     Screen(Row("shared"))
                 }
                 left to right
@@ -178,11 +167,13 @@ class ProjectionAlignmentTest {
     }
 
     @Test
-    fun rendersInTheAlignmentAndReusesItsRegistrationAcrossRecomposition() = transformTest {
+    fun registryIsCapturedOnceAcrossPresenterAndRendererRecompositions() = transformTest {
+        val host = ProjectionHost()
         val rendered = mutableListOf<String>()
         var registrations = 0
         val rowProjection = RowProjection(rendered)
         val registry = object : ProjectionRegistry {
+            override val projectionHost = host
             override val projections: Map<KClass<*>, Projection<*>>
                 get() {
                     registrations++
@@ -190,14 +181,11 @@ class ProjectionAlignmentTest {
                 }
         }
         var name by mutableStateOf("first")
-        transform(initialValue = Unit, scope = backgroundScope, dispatcher = testDispatcher) {
-            syzygy {
-                alignGraph { ProjectionRoot() }
-                syzygy {
-                    alignGraph { registry }
-                    Project(Row(name))
-                }
-            }
+        val presentation = transform<Row?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
+            syzygy(createGraph = { registry }) { Row(name) }
+        }
+        transform(Unit, scope = backgroundScope, dispatcher = testDispatcher) {
+            presentation.value?.let { host.Project(it) }
         }
 
         advance()
@@ -209,44 +197,39 @@ class ProjectionAlignmentTest {
     }
 
     @Test
-    fun capturingOutputRequiresAMatchingProjectionInItsOwnAlignment() {
-        val children = listOf(
-            Graph() to "The current graph has no projection for Screen.",
-            Any() to "No projection registry for this output.",
-        )
-        for ((child, message) in children) {
-            val failure = assertThrows(IllegalStateException::class.java) {
-                transformTest {
-                    transform<Projected<Screen>?>(
-                        initialValue = null,
-                        scope = backgroundScope,
-                        dispatcher = testDispatcher,
-                    ) {
-                        syzygy {
-                            alignGraph { ProjectionRoot() }
-                            syzygy {
-                                alignGraph {
-                                    Graph(Screen::class to ScreenProjection("parent", mutableListOf()))
-                                }
-                                syzygy {
-                                    alignGraph { child }
-                                    projected(Screen(Row("missing screen projection")))
-                                }
-                            }
-                        }
+    fun nestedOutputRequiresAMatchingProjectionInTheRenderingGraph() {
+        val failure = assertThrows(IllegalStateException::class.java) {
+            transformTest {
+                val host = ProjectionHost()
+                val state = transform<Screen?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
+                    syzygy(createGraph = {
+                        Graph(host, Screen::class to ScreenProjection("screen", mutableListOf()))
+                    }) {
+                        Screen(Row("missing row projection"))
                     }
-                    advance()
                 }
+                transform(Unit, scope = backgroundScope, dispatcher = testDispatcher) {
+                    state.value?.let { host.Project(it) }
+                }
+                advance()
             }
-
-            assertTrue(failure.message.orEmpty().startsWith(message))
         }
+        assertTrue(failure.message.orEmpty().contains("no projection for Row"))
+    }
+
+    @Test
+    fun rootOutputRequiresTheHostThatRegisteredIt() {
+        val failure = assertThrows(IllegalStateException::class.java) {
+            transformTest {
+                transform(Unit, scope = backgroundScope, dispatcher = testDispatcher) {
+                    Project(Row("no host"))
+                }
+                advance()
+            }
+        }
+        assertTrue(failure.message.orEmpty().contains("ProjectionHost"))
     }
 }
-
-private class ProjectionRoot(
-    override val childAlignmentStrategy: AlignmentStrategy = ProjectionAlignmentStrategy,
-) : HasChildAlignmentStrategy
 
 private data class AppOutput(val screen: Screen)
 
@@ -273,6 +256,7 @@ private class RowProjection(private val rendered: MutableList<String>) : Project
 }
 
 private class Graph(
+    override val projectionHost: ProjectionHost,
     vararg projections: Pair<KClass<*>, Projection<*>>,
     private val onClose: () -> Unit = {},
 ) : ProjectionRegistry, AutoCloseable {

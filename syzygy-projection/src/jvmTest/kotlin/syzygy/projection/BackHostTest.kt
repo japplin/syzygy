@@ -1,7 +1,8 @@
-package syzygy.navigation
+package syzygy.projection
 
 import androidx.appstate.transform.testing.transformTest
 import androidx.appstate.transform.transform
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +12,59 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackHostTest {
+    @Test
+    fun scopeRequiresBothAnActiveProjectionAndFocus() = transformTest {
+        val host = BackHost()
+        val actions = mutableListOf<String>()
+        var current by mutableStateOf(true)
+        var focused by mutableStateOf(true)
+
+        transform(initialValue = Unit, scope = backgroundScope, dispatcher = testDispatcher) {
+            host.Content {
+                BackScope(onBackPress = { actions += "parent" }) {
+                    CompositionLocalProvider(LocalProjectionActive provides current) {
+                        BackScope(active = focused, onBackPress = { actions += "child" }) {}
+                    }
+                }
+            }
+        }
+
+        advance()
+        assertTrue(host.dispatchBack())
+        current = false
+        advance()
+        assertTrue(host.dispatchBack())
+        focused = false
+        current = true
+        advance()
+        assertTrue(host.dispatchBack())
+        focused = true
+        advance()
+        assertTrue(host.dispatchBack())
+        assertEquals(listOf("child", "parent", "parent", "child"), actions)
+    }
+
+    @Test
+    fun outgoingModalOverlayCannotConsumeBackEvenWhenExplicitlyActive() = transformTest {
+        val host = BackHost()
+        var current by mutableStateOf(true)
+        transform(initialValue = Unit, scope = backgroundScope, dispatcher = testDispatcher) {
+            host.Content {
+                CompositionLocalProvider(LocalProjectionActive provides current) {
+                    BackOverlay(order = 0, active = true) {}
+                }
+            }
+        }
+
+        advance()
+        assertTrue(host.canHandleBack)
+        assertTrue(host.dispatchBack())
+        current = false
+        advance()
+        assertFalse(host.canHandleBack)
+        assertFalse(host.dispatchBack())
+    }
+
     @Test
     fun backUsesTheSelectedSiblingAndFallsThroughToItsParent() = transformTest {
         val host = BackHost()

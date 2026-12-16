@@ -2,6 +2,7 @@ package syzygy
 
 import androidx.appstate.transform.testing.transformTest
 import androidx.appstate.transform.transform
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,16 +22,19 @@ import org.junit.Test
 @OptIn(ExperimentalMetroApi::class, ExperimentalMetroCoroutinesApi::class)
 class SuspendingGraphCloseTest {
     @Test
-    fun anExtensionCanDelayCustomSuspendingClose() = transformTest {
+    fun anExtensionCanDelayMetroClose() = transformTest {
         val finishExit = CompletableDeferred<Unit>()
         val finishClose = CompletableDeferred<Unit>()
         val events = mutableListOf<String>()
         var visible by mutableStateOf(true)
-        val graph = object : HasAlignmentStrategy, AutoCloseable {
-            override val alignmentStrategy = AlignmentStrategy {
-                val lifetime = currentAlignmentLifetime()
-                DisposableEffect(lifetime) {
-                    val hold = lifetime.retain()
+        val graph = object : AlignmentStrategy, SuspendCloseableGraph {
+            @Composable
+            override fun <Result> align(
+                retainGraph: () -> AutoCloseable,
+                content: @Composable () -> Result,
+            ): Result {
+                DisposableEffect(retainGraph) {
+                    val hold = retainGraph()
                     onDispose {
                         backgroundScope.launch {
                             hold.use {
@@ -41,25 +45,20 @@ class SuspendingGraphCloseTest {
                         }
                     }
                 }
+                return content()
             }
 
-            override fun close() {
-                events += "default close"
+            override suspend fun close() {
+                events += "start graph close"
+                finishClose.await()
+                events += "finish graph close"
             }
         }
 
         val state = transform(initialValue = false, scope = backgroundScope, dispatcher = testDispatcher) {
             if (visible) {
-                syzygy {
-                    alignGraph(
-                        onClose = { closed ->
-                            assertSame(graph, closed)
-                            events += "start custom close"
-                            finishClose.await()
-                            events += "finish custom close"
-                        },
-                        create = { graph },
-                    )
+                syzygy(createGraph = { graph }) {
+                    assertSame(graph, it)
                     true
                 }
             } else {
@@ -76,12 +75,12 @@ class SuspendingGraphCloseTest {
 
         finishExit.complete(Unit)
         advance()
-        assertEquals(listOf("start extension exit", "finish extension exit", "start custom close"), events)
+        assertEquals(listOf("start extension exit", "finish extension exit", "start graph close"), events)
 
         finishClose.complete(Unit)
         advance()
         assertEquals(
-            listOf("start extension exit", "finish extension exit", "start custom close", "finish custom close"),
+            listOf("start extension exit", "finish extension exit", "start graph close", "finish graph close"),
             events,
         )
     }
@@ -98,19 +97,16 @@ class SuspendingGraphCloseTest {
             scope = presenterScope,
             dispatcher = testDispatcher,
         ) {
-            syzygy {
-                alignGraph { AutoCloseable { events += "close parent" } }
-                syzygy {
-                    alignGraph {
-                        object : SuspendCloseableGraph {
-                            override suspend fun close() {
-                                events += "start child close"
-                                finishChildClose.await()
-                                events += "finish child close"
-                            }
+            syzygy(createGraph = { AutoCloseable { events += "close parent" } }) {
+                syzygy(createGraph = {
+                    object : SuspendCloseableGraph {
+                        override suspend fun close() {
+                            events += "start child close"
+                            finishChildClose.await()
+                            events += "finish child close"
                         }
                     }
-                }
+                }) { it }
             }
         }
 

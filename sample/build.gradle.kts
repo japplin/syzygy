@@ -41,7 +41,6 @@ kotlin {
 
 dependencies {
     implementation(project(":syzygy"))
-    implementation(project(":syzygy-navigation"))
     implementation(project(":syzygy-projection"))
 
     implementation(platform(libs.compose.bom))

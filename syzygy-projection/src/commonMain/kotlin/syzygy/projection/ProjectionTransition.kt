@@ -13,7 +13,7 @@ import androidx.compose.runtime.remember
 import dev.zacsweers.metro.DefaultBinding
 import kotlin.reflect.KClass
 
-/** Chooses how to animate between two values of the same projected output class. */
+/** Chooses how to animate between two values of the same output class. */
 @DefaultBinding<ProjectionTransition<*>>
 interface ProjectionTransition<Output : Any> {
     val outputType: KClass<Output>
@@ -24,11 +24,15 @@ interface ProjectionTransition<Output : Any> {
 
 /** Creates a rule to contribute to a [ProjectionRegistry]. */
 inline fun <reified Output : Any> projectionTransition(
-    crossinline transform: (old: Output, new: Output) -> ContentTransform?,
-): ProjectionTransition<Output> = object : ProjectionTransition<Output> {
-    override val outputType: KClass<Output> = Output::class
+    noinline transform: (old: Output, new: Output) -> ContentTransform?,
+): ProjectionTransition<Output> = LambdaTransition(Output::class, transform)
 
-    override fun transform(old: Output, new: Output): ContentTransform? = transform(old, new)
+@PublishedApi
+internal class LambdaTransition<Output : Any>(
+    override val outputType: KClass<Output>,
+    val block: (Output, Output) -> ContentTransform?,
+) : ProjectionTransition<Output> {
+    override fun transform(old: Output, new: Output): ContentTransform? = block(old, new)
 }
 
 @Composable

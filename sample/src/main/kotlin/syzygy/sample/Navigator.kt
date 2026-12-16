@@ -1,11 +1,11 @@
-package syzygy.navigation
+package syzygy.sample
 
 import androidx.compose.runtime.mutableStateListOf
 
 /** A visit to a route. Use the entry itself as a key when rendering or aligning it. */
 class NavEntry<out Route : Any> internal constructor(val route: Route)
 
-/** An optional, observable back stack. Mutate it on the thread that owns navigation state. */
+/** The sample's observable back stack. Mutate it on the thread that owns navigation state. */
 class Navigator<Route : Any>(initialRoute: Route) {
     private val entries = mutableStateListOf(NavEntry(initialRoute))
 

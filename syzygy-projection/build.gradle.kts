@@ -19,17 +19,14 @@ kotlin {
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
     }
 
-    applyDefaultHierarchyTemplate()
-
     sourceSets {
-        val jvmAndAndroidMain = create("jvmAndAndroidMain") { dependsOn(commonMain.get()) }
-        jvmMain { dependsOn(jvmAndAndroidMain) }
-        androidMain { dependsOn(jvmAndAndroidMain) }
-
         commonMain.dependencies {
             api(project(":syzygy"))
             api(libs.compose.animation)
             implementation(libs.compose.runtime.retain)
+        }
+        androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
         }
         jvmTest.dependencies {
             implementation(libs.junit)

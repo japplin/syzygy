@@ -6,19 +6,18 @@ import dev.zacsweers.metro.GraphExtension
 import dev.zacsweers.metro.Multibinds
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
-import syzygy.HasAlignmentStrategy
-import syzygy.HasChildAlignmentStrategy
-import syzygy.navigation.Navigator
+import dev.zacsweers.metro.createGraphFactory
 import syzygy.projection.ProjectionHost
 import syzygy.projection.ProjectionRegistry
 import syzygy.projection.ProjectionTransition
 
-@DependencyGraph(AppScope::class)
-interface AppGraph : ProjectionRegistry, HasAlignmentStrategy, HasChildAlignmentStrategy {
-    val projectionHost: ProjectionHost
-    override val alignmentStrategy get() = projectionHost
-    override val childAlignmentStrategy get() = projectionHost
+internal fun appGraphFactory(host: ProjectionHost): () -> AppGraph {
+    val factory = createGraphFactory<AppGraph.Factory>()
+    return { factory.create(host) }
+}
 
+@DependencyGraph(AppScope::class)
+interface AppGraph : ProjectionRegistry {
     @Multibinds(allowEmpty = true)
     val metroProjectionTransitions: Set<ProjectionTransition<*>>
     override val projectionTransitions get() = metroProjectionTransitions

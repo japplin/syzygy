@@ -1,4 +1,4 @@
-package syzygy.navigation
+package syzygy.projection
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,7 +36,7 @@ class BackHost {
  * A branch of the UI that can receive Back. Its eligible children take precedence over
  * [onBackPress]. The UI parent can select one sibling with [active], for example by pane focus.
  * If multiple sibling scopes are active, the most recently registered one takes precedence.
- * An inactive scope excludes its entire subtree, including any overlays.
+ * Inactive scopes and outgoing projections exclude their entire subtree, including any overlays.
  */
 @Composable
 fun BackScope(
@@ -44,13 +44,14 @@ fun BackScope(
     active: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    BackBranch(BackRegistration(active, onBackPress), content)
+    BackBranch(active, onBackPress, layer = null, content)
 }
 
 /**
  * A layer that receives Back before ordinary branches of the same parent. Use the same
  * [order] as the layout uses for draw order. Higher values win, with the most recently
  * registered layer first on ties. A [modal] layer consumes Back even without an action.
+ * An outgoing projection's overlays are ineligible even when [active] is true.
  */
 @Composable
 fun BackOverlay(
@@ -60,15 +61,21 @@ fun BackOverlay(
     active: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    BackBranch(BackRegistration(active, onBackPress, Layer(order, modal)), content)
+    BackBranch(active, onBackPress, Layer(order, modal), content)
 }
 
 private val LocalBackNode = compositionLocalOf<BackNode?> { null }
 
 @Composable
-private fun BackBranch(registration: BackRegistration, content: @Composable () -> Unit) {
+private fun BackBranch(
+    active: Boolean,
+    onBackPress: (() -> Unit)?,
+    layer: Layer?,
+    content: @Composable () -> Unit,
+) {
     val parent = checkNotNull(LocalBackNode.current) { "Install a BackHost before adding Back scopes." }
-    val latest = rememberUpdatedState(registration)
+    val eligible = active && LocalProjectionActive.current
+    val latest = rememberUpdatedState(BackRegistration(eligible, onBackPress, layer))
     val node = remember { BackNode { latest.value } }
     DisposableEffect(parent, node) {
         parent.children.add(node)

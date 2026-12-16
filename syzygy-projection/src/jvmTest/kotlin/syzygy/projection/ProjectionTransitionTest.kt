@@ -13,7 +13,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Test
-import syzygy.HasAlignmentStrategy
 import syzygy.syzygy
 
 class ProjectionTransitionTest {
@@ -21,9 +20,18 @@ class ProjectionTransitionTest {
     fun eachProjectComparesItsOwnValuesAndKeepsItsRenderingWhenTheRuleReturnsNull() = transformTest {
         val comparisons = mutableListOf<Pair<String, String>>()
         val renderings = mutableMapOf<String, Any>()
-        val graph = object : ProjectionRegistry, HasAlignmentStrategy {
-            override val alignmentStrategy = ProjectionAlignmentStrategy
+        val host = ProjectionHost()
+        data class Columns(val left: Output, val right: Output)
+        val graph = object : ProjectionRegistry {
+            override val projectionHost = host
             override val projections: Map<KClass<*>, Projection<*>> = mapOf(
+                Columns::class to object : Projection<Columns> {
+                    @Composable
+                    override fun project(output: Columns) {
+                        Project(output.left)
+                        Project(output.right)
+                    }
+                },
                 Output::class to object : Projection<Output> {
                     @Composable
                     override fun project(output: Output) {
@@ -39,12 +47,15 @@ class ProjectionTransitionTest {
         }
         var left by mutableStateOf(Output("left first"))
         var right by mutableStateOf(Output("right first"))
+        val presentation = transform<Columns?>(
+            initialValue = null,
+            scope = backgroundScope,
+            dispatcher = testDispatcher,
+        ) {
+            syzygy(createGraph = { graph }) { Columns(left, right) }
+        }
         transform(initialValue = Unit, scope = backgroundScope, dispatcher = testDispatcher) {
-            syzygy {
-                alignGraph { graph }
-                Project(left)
-                Project(right)
-            }
+            presentation.value?.let { host.Project(it) }
         }
 
         advance()
@@ -72,11 +83,12 @@ class ProjectionTransitionTest {
     fun nearestRuleWinsWhenMetroIncludesInheritedContributionsInTheSet() {
         val app = appRule()
         val feature = featureRule()
+        val host = ProjectionHost()
         val retainGraph = { AutoCloseable {} }
-        val root = ProjectionSnapshot(null, emptyMap(), setOf(app), retainGraph)
-        val child = ProjectionSnapshot(root, emptyMap(), setOf(appRule(), feature), retainGraph)
-        val grandchild = ProjectionSnapshot(child, emptyMap(), setOf(appRule(), featureRule()), retainGraph)
-        val sibling = ProjectionSnapshot(root, emptyMap(), setOf(appRule()), retainGraph)
+        val root = ProjectionSnapshot(host, null, emptyMap(), setOf(app), retainGraph)
+        val child = ProjectionSnapshot(host, root, emptyMap(), setOf(appRule(), feature), retainGraph)
+        val grandchild = ProjectionSnapshot(host, child, emptyMap(), setOf(appRule(), featureRule()), retainGraph)
+        val sibling = ProjectionSnapshot(host, root, emptyMap(), setOf(appRule()), retainGraph)
 
         assertSame(feature, child.findTransition(Output::class))
         assertSame(feature, grandchild.findTransition(Output::class))

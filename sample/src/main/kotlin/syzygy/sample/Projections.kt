@@ -19,8 +19,8 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.Inject
-import syzygy.navigation.BackOverlay
-import syzygy.navigation.BackScope
+import syzygy.projection.BackOverlay
+import syzygy.projection.BackScope
 import syzygy.projection.LocalProjectionActive
 import syzygy.projection.Project
 import syzygy.projection.Projection
@@ -40,7 +40,7 @@ class AppScreenTransition : ProjectionTransition<AppUiState> by projectionTransi
 class AppProjection : Projection<AppUiState> {
     @Composable
     override fun project(output: AppUiState) {
-        BackScope(onBackPress = output.onBack, active = LocalProjectionActive.current) {
+        BackScope(onBackPress = output.onBack) {
             Project(output.screen)
         }
     }

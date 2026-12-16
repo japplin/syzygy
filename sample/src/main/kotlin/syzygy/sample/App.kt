@@ -18,7 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import syzygy.navigation.AndroidBackHost
+import syzygy.projection.AndroidBackHost
 import syzygy.projection.ProjectionHost
 
 class SyzygyApplication : Application() {
@@ -29,7 +29,7 @@ class SyzygyApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        presentation = createAppPresentation(projectionHost, scope, Dispatchers.Main.immediate)
+        presentation = createAppPresentation(appGraphFactory(projectionHost), scope, Dispatchers.Main.immediate)
     }
 
     override fun onTerminate() {

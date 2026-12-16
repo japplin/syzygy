@@ -1,4 +1,4 @@
-package syzygy.navigation
+package syzygy.sample
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame

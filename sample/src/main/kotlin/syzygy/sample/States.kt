@@ -1,7 +1,5 @@
 package syzygy.sample
 
-import syzygy.navigation.NavEntry
-
 data class AppUiState(
     val entry: NavEntry<Destination>,
     val screen: Any,

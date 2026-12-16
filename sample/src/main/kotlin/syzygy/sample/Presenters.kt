@@ -10,8 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.delay
-import syzygy.navigation.NavEntry
-import syzygy.navigation.Navigator
 import syzygy.syzygy
 
 @Inject
@@ -24,20 +22,15 @@ class AppPresenter(
     @Composable
     fun present(): AppUiState {
         val entry = navigator.current
-        val screen = syzygy(key = entry) {
-            when (entry.route) {
-                Destination.Home -> {
-                    val home = alignGraph { homeGraphFactory.create() }
-                    home.presenter.present(entry)
-                }
-                Destination.Profile -> {
-                    val profile = alignGraph { profileGraphFactory.create() }
-                    profile.presenter.present(entry)
-                }
-                Destination.Settings -> {
-                    val settings = alignGraph { settingsGraphFactory.create() }
-                    settings.presenter.present(entry)
-                }
+        val screen = when (entry.route) {
+            Destination.Home -> syzygy(entry, homeGraphFactory::create) { home ->
+                home.presenter.present(entry)
+            }
+            Destination.Profile -> syzygy(entry, profileGraphFactory::create) { profile ->
+                profile.presenter.present(entry)
+            }
+            Destination.Settings -> syzygy(entry, settingsGraphFactory::create) { settings ->
+                settings.presenter.present(entry)
             }
         }
         return AppUiState(
@@ -97,8 +90,7 @@ class SettingsPresenter(
         val name by users.currentUserName.collectAsState()
         var renameOpen by remember { mutableStateOf(false) }
         val rename = if (renameOpen) {
-            syzygy {
-                val child = alignGraph { renameGraphFactory.create() }
+            syzygy(createGraph = renameGraphFactory::create) { child ->
                 child.presenter.present(
                     isActive = { navigator.current === entry && renameOpen },
                     onDismiss = { renameOpen = false },
