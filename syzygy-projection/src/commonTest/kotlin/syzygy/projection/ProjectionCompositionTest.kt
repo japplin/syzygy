@@ -32,6 +32,10 @@ class ProjectionCompositionTest {
         val failure = assertFailsWith<IllegalStateException> { present(fail = true) }
         assertEquals("failed composition", failure.message)
         assertEquals(1, closed)
+        val missing = assertFailsWith<IllegalStateException> {
+            withComposition { ui -> ui.setContent { host.Project(row) } }
+        }
+        assertEquals("No graph registered Row with this ProjectionHost.", missing.message)
         present(fail = false)
         assertEquals(2, closed)
     }

@@ -13,6 +13,8 @@ internal expect fun outputIdentityHash(value: Any): Int
 internal class OutputIdentity(val value: Any) {
     override fun equals(other: Any?): Boolean = other is OutputIdentity && value === other.value
     override fun hashCode(): Int = outputIdentityHash(value)
+
+    fun matches(other: OutputIdentity): Boolean = value::class == other.value::class && value == other.value
 }
 
 internal class ProjectionRegistration(val registry: ProjectionSnapshot, val output: OutputIdentity)
@@ -88,7 +90,7 @@ internal class ProjectionRegistrations {
             // A live producer may already be ahead of a UI holding an older frame. An
             // equal sibling cannot take that frame just because the producer moved on.
             if (current != null) {
-                if (!current.matches(output)) return previous
+                if (!current.output.matches(output)) return previous
                 return exact(current.output, previous.registry)
             }
         }
@@ -132,7 +134,7 @@ internal class ProjectionRegistrations {
         var replacement: OutputIdentity? = null
         for (candidate in candidates) {
             if (parent != null && !candidate.registry.includes(parent)) continue
-            if (!candidate.matches(output)) continue
+            if (!candidate.output.matches(output)) continue
             if (replacement != null && candidate.output != replacement) ambiguous(output)
             replacement = candidate.output
         }
@@ -140,7 +142,7 @@ internal class ProjectionRegistrations {
     }
 
     // When a parent forwards its child's object, the deepest producer in that chain owns it.
-    private fun exact(output: OutputIdentity, parent: ProjectionSnapshot?): ProjectionRegistration? {
+    fun exact(output: OutputIdentity, parent: ProjectionSnapshot?): ProjectionRegistration? {
         val owners = byOutput[output] ?: return null
         var match: ProjectionRegistration? = null
         for (candidate in owners) {
@@ -150,9 +152,6 @@ internal class ProjectionRegistrations {
         }
         return match
     }
-
-    private fun ProjectionRegistration.matches(other: OutputIdentity): Boolean =
-        output.value::class == other.value::class && output.value == other.value
 
     private fun ambiguous(output: OutputIdentity): Nothing = error(
         "Several alignments match the same ${output.value::class.simpleName} output. " +

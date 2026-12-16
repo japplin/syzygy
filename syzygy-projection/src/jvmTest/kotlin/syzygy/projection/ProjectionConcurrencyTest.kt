@@ -5,6 +5,7 @@ import androidx.appstate.transform.transform
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import java.util.concurrent.CopyOnWriteArrayList
@@ -28,6 +29,104 @@ class ProjectionConcurrencyTest {
         override fun equals(other: Any?): Boolean {
             onCompare()
             return other is Value && other.id == id
+        }
+    }
+
+    @Test
+    fun newWindowCanRenderLatestTransformValueDuringPublication() = transformTest {
+        val host = ProjectionHost()
+        val first = Row()
+        val next = Row()
+        val current = mutableStateOf(first)
+        val rendered = CopyOnWriteArrayList<Row>()
+        val renderer = lazyOf(object : Projection<Row> {
+            @Composable override fun project(output: Row, modifier: Modifier) {
+                SideEffect { rendered += output }
+            }
+        })
+        lateinit var state: State<Row?>
+        val window = FutureTask {
+            transform<Row?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
+                val latest = checkNotNull(state.value)
+                host.Project(latest)
+                latest
+            }
+        }
+        state = transform<Row?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
+            val row = current.value
+            DisposableEffect(row) {
+                if (row === next) {
+                    // Transform has published its new value, but onRemembered hasn't run yet.
+                    thread { window.run() }
+                    assertSame(next, window.get(5, TimeUnit.SECONDS).value)
+                    assertTrue(rendered.isEmpty())
+                }
+                onDispose {}
+            }
+            syzygy(row, createGraph = { RowGraph(host, renderer) {} }) { row }
+        }
+        advance()
+        assertSame(first, state.value)
+        current.value = next
+        advance()
+        // The same window must resume without another presenter update or a second setContent.
+        assertEquals(listOf(next), rendered.toList())
+    }
+
+    @Test
+    fun aWindowKeepsItsEffectsWhileAnEqualCopyAwaitsRegistration() = transformTest {
+        val host = ProjectionHost()
+        val current = mutableStateOf<Value?>(null)
+        val applying = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val events = mutableListOf<String>()
+        val renderer = object : Projection<Value> {
+            @Composable override fun project(output: Value, modifier: Modifier) {
+                DisposableEffect(output) {
+                    events += "start ${output.id}"
+                    onDispose { events += "stop ${output.id}" }
+                }
+            }
+        }
+        val graph = object : ProjectionRegistry {
+            override val projectionHost = host
+            override val projections: Map<KClass<*>, Lazy<Projection<*>>> = mapOf(Value::class to lazyOf(renderer))
+        }
+        withComposition { presenter ->
+            fun present(id: Int) {
+                presenter.setContent {
+                    DisposableEffect(id) {
+                        if (id == 2) {
+                            applying.countDown()
+                            check(resume.await(5, TimeUnit.SECONDS))
+                        }
+                        onDispose {}
+                    }
+                    current.value = syzygy(createGraph = { graph }) { Value(id) }
+                }
+            }
+            present(1)
+            var seen = 0
+            transform(Unit, scope = backgroundScope, dispatcher = testDispatcher) {
+                val id = checkNotNull(current.value).id
+                // Reboxing a value class can likewise give Project a distinct, equal object.
+                host.Project(Value(id))
+                SideEffect { seen = id }
+            }
+            advance()
+            val update = FutureTask { present(2) }
+            thread { update.run() }
+            try {
+                check(applying.await(5, TimeUnit.SECONDS))
+                advance()
+                assertEquals(2, seen)
+                assertEquals(listOf("start 1"), events)
+            } finally {
+                resume.countDown()
+                update.get(5, TimeUnit.SECONDS)
+            }
+            advance()
+            assertEquals(listOf("start 1", "stop 1", "start 2"), events)
         }
     }
 

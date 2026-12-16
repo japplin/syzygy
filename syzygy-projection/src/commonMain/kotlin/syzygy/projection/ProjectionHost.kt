@@ -9,6 +9,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.currentComposer
 import androidx.compose.runtime.currentRecomposeScope
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -90,23 +91,31 @@ class ProjectionHost {
         }
         val output = OutputIdentity(result)
         val publication = remember(this, composition, registry, output) {
-            val changes = Snapshot.withoutReadObservation {
-                pending.getOrPut(composition) { Changes(composition) }
+            Snapshot.withoutReadObservation {
+                pending.getOrPut(composition) { Changes(composition) }.reserve(registry, output)
             }
-            Publication(changes, registry, output)
         }
         // Report a conflict after Compose has installed all the disposal callbacks.
         if (publication.waiting) SideEffect { publication.failure?.let { throw it } }
     }
 
     private inner class Changes(private val composition: ControlledComposition) {
+        // Built during composition and published with the presenter's state. Only the
+        // apply callbacks touch outputs and holds, so readers never see a partial swap.
+        private val incoming = mutableStateListOf<Publication>()
         private val outputs = mutableMapOf<ProjectionSnapshot, OutputIdentity?>()
         private val holds = mutableListOf<ProjectionReference>()
         private var remaining = 0
 
-        fun reserve() {
+        fun reserve(registry: ProjectionSnapshot, output: OutputIdentity): Publication {
+            val publication = Publication(this, registry, output)
+            incoming += publication
             remaining++
+            return publication
         }
+
+        fun mayOwn(output: OutputIdentity, parent: ProjectionSnapshot?): Boolean =
+            incoming.any { it.mayOwn(output, parent) }
 
         fun remove(registry: ProjectionSnapshot, hold: ProjectionReference) {
             outputs[registry] = null
@@ -118,7 +127,6 @@ class ProjectionHost {
         fun finish(registry: ProjectionSnapshot, output: OutputIdentity?): Throwable? {
             if (output != null) outputs[registry] = output
             if (--remaining != 0) return null
-            if (pending[composition] === this) pending.remove(composition)
             try {
                 if (outputs.isNotEmpty()) registrations.commit(outputs)
             } catch (failure: Throwable) {
@@ -126,6 +134,8 @@ class ProjectionHost {
                 for ((owner, value) in outputs) if (value == null) registrations.remove(owner)
                 return failure
             } finally {
+                // Keep the pending marker observable until the indexes are ready.
+                if (pending[composition] === this) pending.remove(composition)
                 holds.forEach { it.release() }
             }
             return null
@@ -137,7 +147,7 @@ class ProjectionHost {
         private val registry: ProjectionSnapshot,
         private val output: OutputIdentity,
     ) : RememberObserver {
-        private var batch: Changes? = changes.also { it.reserve() }
+        private var batch: Changes? = changes
         val waiting get() = batch != null
         var failure: Throwable? = null
             private set
@@ -145,6 +155,13 @@ class ProjectionHost {
         override fun onRemembered() = finish(output)
         override fun onAbandoned() = finish(null)
         override fun onForgotten() = Unit
+
+        fun mayOwn(request: OutputIdentity, parent: ProjectionSnapshot?): Boolean {
+            if (parent != null && !registry.includes(parent)) return false
+            if (output == request) return true
+            // Reboxed children can only match by equality when there's no local renderer.
+            return parent?.supports(request.value::class) != true && output.matches(request)
+        }
 
         private fun finish(value: OutputIdentity?) {
             failure = batch?.finish(registry, value)
@@ -162,14 +179,19 @@ class ProjectionHost {
             "Render projections in a separate UI composition."
         }
         val identity = OutputIdentity(output)
-        val rendering = remember(this, parent, identity) { LastRendering() }
-        val previous = rendering.frame
+        val rendering = remember(this, parent) { LastRendering() }
+        val previous = rendering.frame.takeIf { rendering.identity == identity }
         if (!LocalProjectionActive.current && previous != null) return previous
 
+        // A concurrent UI can see a new output before onRemembered commits its owner.
+        // Keep the current frame until then, before trying equal or local renderers.
+        if (previous == null && isPublishing(identity, parent)) return rendering.frame
+
         // A registration change elsewhere need not recompose this rendering.
-        val owner = remember(rendering) {
+        val owner = remember(rendering, identity) {
             derivedStateOf(structuralEqualityPolicy()) {
-                registrations.find(identity, parent, rendering.owner)
+                val previousOwner = rendering.owner.takeIf { rendering.identity == identity }
+                registrations.find(identity, parent, previousOwner)
             }
         }.value
         val frame = when {
@@ -185,10 +207,19 @@ class ProjectionHost {
             else -> error("The current graph has no projection for ${output::class.simpleName}.")
         }
         if (frame !== previous) SideEffect {
+            rendering.identity = identity
             rendering.frame = frame
             rendering.owner = owner
         }
         return frame
+    }
+
+    private fun isPublishing(output: OutputIdentity, parent: ProjectionSnapshot?): Boolean {
+        // Avoid subscribing every new rendering to unrelated presentation passes.
+        if (Snapshot.withoutReadObservation { pending.isEmpty() }) return false
+        // A swap can reuse an instance. Its committed owner stays valid until the swap.
+        if (registrations.exact(output, parent) != null) return false
+        return pending.values.any { it.mayOwn(output, parent) }
     }
 
     // A target needs a hold before its transition runs or its movable content is
@@ -214,6 +245,7 @@ class ProjectionHost {
 }
 
 private class LastRendering {
+    var identity: OutputIdentity? = null
     var frame: ProjectionFrame? = null
     // A local row has a frame but no producer to follow by equality.
     var owner: ProjectionRegistration? = null
