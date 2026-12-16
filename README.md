@@ -119,6 +119,10 @@ dependencies, declare Kotlin context parameters such as
 `context(imageLoader: ImageLoader)`. Metro supplies them when the projection
 first renders. The function can be private. A sealed state gets an entry
 for each concrete subtype. All type arguments of a generic subtype share one entry.
+Each concrete state and its enclosing classes must be accessible to the
+generated graph. Use `public` or `@PublishedApi internal` for keys shared
+across modules. Plain `internal` works within one module.
+
 Projection lookup uses the exact runtime class. An enum entry with its own
 method override can have a separate class. Move that logic to the enum
 or wrap it in a state class so all entries use the same projection key.
@@ -133,11 +137,12 @@ With projections, the application creates one `ProjectionHost` for the tree.
 The [root graph factory][graphs] binds it into the dependency graph. All
 child registries share that host. The UI uses it to render the root.
 
-**Presentation** runs in its own composition. The [sample's transform][presentation]
-receives the root factory and publishes a `State<AppUiState?>`.
+**Presentation** runs in its own composition. The [sample][presentation] starts
+a `RunnableTransformScope` in the app’s coroutine scope. Once it’s running,
+`launchTransform` computes the first `AppUiState` before returning.
 
 ```kotlin
-transform<AppUiState?>(initialValue = null, scope = scope, dispatcher = dispatcher) {
+val presentation: State<AppUiState> = transforms.launchTransform {
     syzygy(createGraph = createGraph) { graph ->
         graph.presenter.present()
     }
@@ -148,7 +153,7 @@ transform<AppUiState?>(initialValue = null, scope = scope, dispatcher = dispatch
 Read the latest state and render it through the same host.
 
 ```kotlin
-presentation.value?.let { state -> host.Project(state) }
+host.Project(presentation.value)
 ```
 
 A graph that provides renderers implements `ProjectionRegistry`. Its map includes

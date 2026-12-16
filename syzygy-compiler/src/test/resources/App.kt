@@ -1,15 +1,16 @@
-package example
+package consumer
 
 import androidx.appstate.transform.testing.transformTest
 import androidx.appstate.transform.transform
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import dev.zacsweers.metro.*
+import example.*
 import syzygy.projection.*
 import syzygy.syzygy
 
 data class Panel(val content: Search)
-data object Unused
+internal data object Unused
 var constructions = 0
 val tag = object : Modifier.Element {}
 
@@ -22,7 +23,7 @@ fun PanelUi(state: Panel) {
 context(@Named("title") strings: Strings)
 @ContributesProjection(AppScope::class)
 @Composable
-fun UnusedUi(state: Unused) {
+private fun UnusedUi(state: Unused) {
     error(strings.prefix)
 }
 
@@ -47,12 +48,14 @@ fun exerciseProjections() {
         val recorder = Recorder()
         val factory = createGraphFactory<Graph.Factory>()
         val graph = factory.create(host, recorder)
+        // The graph uses a published internal leaf from another package and module.
+        val initial = initialSearch()
         val keys = graph.projections.keys
         check(keys == setOf(
-            Panel::class, Search.Loading::class, Search.Results::class, Search.Failed::class,
+            Panel::class, initial::class, Search.Results::class, Search.Failed::class,
             History::class, Suggestions::class, Unused::class,
         )) { keys }
-        var result by mutableStateOf<Search>(Search.Loading)
+        var result by mutableStateOf(initial)
         val state = transform<Panel?>(null, scope = backgroundScope, dispatcher = testDispatcher) {
             syzygy(createGraph = { graph }) { Panel(result) }
         }

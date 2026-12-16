@@ -41,34 +41,30 @@ internal fun ProjectWithTransitions(frame: ProjectionFrame, modifier: Modifier) 
     val history = remember { ProjectionHistory() }
     val previous = history.target
     val next = remember(frame) {
-        val old = previous?.content
-        // A plain local row cannot move into AnimatedContent. Replace it in place
-        // when the slot starts rendering a graph-owned output.
-        val transform = if (old?.movable == true) frame.transformFrom(old.frame) else null
-        val content = if (old != null && transform == null && (old.movable || !frame.movable)) {
-            old
-        } else {
-            ProjectionContent(frame, transform)
+        when {
+            // A plain local row cannot move into AnimatedContent.
+            previous == null || (!previous.movable && frame.movable) -> ProjectionContent(frame)
+            else -> frame.transformFrom(previous.frame)?.let { ProjectionContent(frame, it) } ?: previous
         }
-        ProjectionTarget(content, animated = transform != null || previous?.animated == true)
     }
 
     SideEffect {
-        next.content.frame = frame
+        next.frame = frame
         history.target = next
     }
 
-    if (next.animated) {
-        val state = remember { MutableTransitionState(previous?.content ?: next.content) }
-        state.targetState = next.content
+    // An in-place update reuses its content, including the transform that brought it in.
+    if (next.transform != null) {
+        val state = remember { MutableTransitionState(previous ?: next) }
+        state.targetState = next
         rememberTransition(state, label = "Projection").AnimatedContent(
             transitionSpec = { targetState.transform ?: NoProjectionAnimation },
         ) { content ->
-            val active = content === next.content
+            val active = content === next
             content.render(if (active) frame else content.frame, active, modifier)
         }
     } else {
-        next.content.render(frame, true, modifier)
+        next.render(frame, true, modifier)
     }
 }
 
@@ -79,12 +75,10 @@ private val NoProjectionAnimation = ContentTransform(
 )
 
 private class ProjectionHistory {
-    var target: ProjectionTarget? = null
+    var target: ProjectionContent? = null
 }
 
-private class ProjectionTarget(val content: ProjectionContent, val animated: Boolean)
-
-private class ProjectionContent(var frame: ProjectionFrame, val transform: ContentTransform?) {
+private class ProjectionContent(var frame: ProjectionFrame, val transform: ContentTransform? = null) {
     private val content: @Composable (ProjectionFrame, Boolean, Modifier) -> Unit = { shown, active, modifier ->
         shown.Render(active, modifier)
     }

@@ -11,15 +11,14 @@ import androidx.compose.runtime.currentRecomposeScope
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.runtime.snapshots.SnapshotId
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withCompositionLocal
 import androidx.compose.ui.Modifier
-import kotlin.concurrent.Volatile
 
 /**
  * Shares projection registrations between a presenter composition and its UI.
@@ -30,10 +29,22 @@ class ProjectionHost {
     private val registrations = ProjectionRegistrations()
     private val pending = mutableStateMapOf<ControlledComposition, Changes>()
 
-    // The pass guard covers the first render, before effects run. Track active presentation
-    // compositions as well, since a sibling can recompose independently on a later pass.
-    private val presenters = mutableStateMapOf<ControlledComposition, Int>()
-    @Volatile private var presentationPass: SnapshotId? = null
+    private val presenters = mutableStateMapOf<ControlledComposition, MutableSet<PresentationRoot>>()
+
+    // Register during composition, before a sibling can render. A composition can have
+    // several roots, including ones whose current result has no projection.
+    private inner class PresentationRoot(private val composition: ControlledComposition) : RememberObserver {
+        init {
+            presenters.getOrPut(composition) { mutableStateSetOf() }.add(this)
+        }
+
+        override fun onRemembered() = Unit
+        override fun onAbandoned() = onForgotten()
+        override fun onForgotten() {
+            val roots = presenters[composition] ?: return
+            if (roots.remove(this) && roots.isEmpty()) presenters.remove(composition)
+        }
+    }
 
     @Composable
     internal fun <Result> align(
@@ -46,12 +57,8 @@ class ProjectionHost {
         check(parent == null || parent.host === this) { "Nested projection registries must share a ProjectionHost." }
         if (parent == null) {
             val composition = currentComposer.composition
-            DisposableEffect(this, composition) {
-                presenters[composition] = (presenters[composition] ?: 0) + 1
-                onDispose {
-                    val remaining = presenters.getValue(composition) - 1
-                    if (remaining == 0) presenters.remove(composition) else presenters[composition] = remaining
-                }
+            remember(this, composition) {
+                Snapshot.withoutReadObservation { PresentationRoot(composition) }
             }
         }
         val registry = retain(parent, retainGraph) {
@@ -64,7 +71,6 @@ class ProjectionHost {
             val result = content()
             register(registry, result)
             registry.back?.Publish(result)
-            presentationPass = Snapshot.current.snapshotId
             result
         }
     }
@@ -157,7 +163,7 @@ class ProjectionHost {
         override fun onForgotten() = Unit
 
         fun mayOwn(request: OutputIdentity, parent: ProjectionSnapshot?): Boolean {
-            if (parent != null && !registry.includes(parent)) return false
+            if (!registry.isInBranch(parent)) return false
             if (output == request) return true
             // Reboxed children can only match by equality when there's no local renderer.
             return parent?.supports(request.value::class) != true && output.matches(request)
@@ -175,12 +181,12 @@ class ProjectionHost {
 
     @Composable
     internal fun resolve(output: Any, parent: ProjectionSnapshot?): ProjectionFrame? {
-        check(presentationPass != Snapshot.current.snapshotId && currentComposer.composition !in presenters) {
+        check(currentComposer.composition !in presenters) {
             "Render projections in a separate UI composition."
         }
         val identity = OutputIdentity(output)
         val rendering = remember(this, parent) { LastRendering() }
-        val previous = rendering.frame.takeIf { rendering.identity == identity }
+        val previous = rendering.forOutput(identity)
         if (!LocalProjectionActive.current && previous != null) return previous
 
         // A concurrent UI can see a new output before onRemembered commits its owner.
@@ -190,18 +196,17 @@ class ProjectionHost {
         // A registration change elsewhere need not recompose this rendering.
         val owner = remember(rendering, identity) {
             derivedStateOf(structuralEqualityPolicy()) {
-                val previousOwner = rendering.owner.takeIf { rendering.identity == identity }
-                registrations.find(identity, parent, previousOwner)
+                registrations.find(identity, parent, rendering.forOutput(identity)?.owner)
             }
         }.value
         val frame = when {
             owner != null -> {
                 if (!retainTarget(owner.registry)) return previous
-                remember(owner) { ProjectionFrame(owner.output.value, owner.registry) }
+                remember(owner) { ProjectionFrame(owner) }
             }
             // The child may have left while the same instance is now a local row.
             parent != null && parent.supports(output::class) ->
-                remember(parent, identity) { ProjectionFrame(output, parent, local = true) }
+                remember(parent, identity) { ProjectionFrame(output, parent) }
             previous != null -> return previous
             parent == null -> error("No graph registered ${output::class.simpleName} with this ProjectionHost.")
             else -> error("The current graph has no projection for ${output::class.simpleName}.")
@@ -209,7 +214,6 @@ class ProjectionHost {
         if (frame !== previous) SideEffect {
             rendering.identity = identity
             rendering.frame = frame
-            rendering.owner = owner
         }
         return frame
     }
@@ -247,6 +251,6 @@ class ProjectionHost {
 private class LastRendering {
     var identity: OutputIdentity? = null
     var frame: ProjectionFrame? = null
-    // A local row has a frame but no producer to follow by equality.
-    var owner: ProjectionRegistration? = null
+
+    fun forOutput(request: OutputIdentity) = frame.takeIf { identity == request }
 }

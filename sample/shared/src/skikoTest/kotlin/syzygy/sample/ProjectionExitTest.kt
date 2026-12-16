@@ -26,7 +26,7 @@ import syzygy.syzygy
 class ProjectionExitTest {
     private object Root
     private object Loading
-    private data class Page(val id: Int)
+    private data class Page(val id: Int, val title: String = "Page $id")
 
     @Test
     fun firstExitKeepsExistingPageWhenStartingOnPage() = checkExit(false)
@@ -55,12 +55,12 @@ class ProjectionExitTest {
                             events += "start " + output.id
                             onDispose { events += "stop " + output.id }
                         }
-                        Text("Page " + output.id)
+                        Text(output.title)
                     }
                 }),
             )
-            override val projectionTransitions = setOf(projectionTransition<Page> { _, _ ->
-                fadeIn() togetherWith fadeOut()
+            override val projectionTransitions = setOf(projectionTransition<Page> { old, new ->
+                if (old.id == new.id) null else fadeIn() togetherWith fadeOut()
             })
         }
         withPresentation { presenter ->
@@ -78,9 +78,17 @@ class ProjectionExitTest {
             }
             waitForIdle()
             runOnIdle {
-                assertEquals(1, events.count { it == "start 1" }, events.toString())
-                assertEquals(1, events.count { it == "start 2" }, events.toString())
-                assertEquals(1, events.count { it == "stop 1" }, events.toString())
+                assertEquals(listOf("start 1", "start 2", "stop 1"), events)
+                currentPage = Page(2, "Updated")
+            }
+            waitForIdle()
+            runOnIdle {
+                assertEquals(listOf("start 1", "start 2", "stop 1"), events)
+                currentPage = Page(3)
+            }
+            waitForIdle()
+            runOnIdle {
+                assertEquals(listOf("start 1", "start 2", "stop 1", "start 3", "stop 2"), events)
             }
         }
     }

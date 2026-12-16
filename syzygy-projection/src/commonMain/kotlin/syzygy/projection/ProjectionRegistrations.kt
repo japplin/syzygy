@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.snapshots.SnapshotId
+import kotlin.concurrent.Volatile
 
 /** The hash must stay stable even if a model's contents change after registration. */
 internal expect fun outputIdentityHash(value: Any): Int
@@ -14,7 +16,8 @@ internal class OutputIdentity(val value: Any) {
     override fun equals(other: Any?): Boolean = other is OutputIdentity && value === other.value
     override fun hashCode(): Int = outputIdentityHash(value)
 
-    fun matches(other: OutputIdentity): Boolean = value::class == other.value::class && value == other.value
+    fun matches(other: OutputIdentity): Boolean =
+        value === other.value || (value::class == other.value::class && value == other.value)
 }
 
 internal class ProjectionRegistration(val registry: ProjectionSnapshot, val output: OutputIdentity)
@@ -25,51 +28,36 @@ internal class ProjectionRegistrations {
     private val byOutput = mutableStateMapOf<OutputIdentity, List<ProjectionRegistration>>()
     private var replacements by mutableStateOf(replacementIndex())
 
-    // Never expose a partially applied swap. Validation runs against the final indexes
-    // inside the same snapshot, so a failed update leaves the last valid set intact.
-    fun commit(changes: Map<ProjectionSnapshot, OutputIdentity?>) {
-        Snapshot.withMutableSnapshot {
-            for ((registry, output) in changes) {
-                if (output == null) unregister(registry) else put(registry, output)
-            }
-            for (registry in changes.keys) validate(registry)
-            replacements = replacementIndex()
+    fun remove(registry: ProjectionSnapshot) = commit(mapOf(registry to null))
+
+    // Vacate all changed assignments before checking new ones so siblings can swap.
+    // A conflict rolls both indexes back. Unchanged owners keep their registration.
+    fun commit(changes: Map<ProjectionSnapshot, OutputIdentity?>) = Snapshot.withMutableSnapshot {
+        for ((registry, output) in changes) {
+            val old = byRegistry[registry] ?: continue
+            if (old.output != output) unregister(old)
         }
-    }
-
-    private fun put(registry: ProjectionSnapshot, output: OutputIdentity) {
-        val old = byRegistry[registry]
-        if (old?.output == output) return
-        if (old != null) unindex(old)
-        val registration = ProjectionRegistration(registry, output)
-        byRegistry[registry] = registration
-        val owners = byOutput[output]
-        byOutput[output] = if (owners == null) listOf(registration) else owners + registration
-    }
-
-    fun remove(registry: ProjectionSnapshot) = Snapshot.withMutableSnapshot {
-        unregister(registry)
+        for ((registry, output) in changes) {
+            if (output != null && registry !in byRegistry) register(registry, output)
+        }
         replacements = replacementIndex()
     }
 
-    private fun unregister(registry: ProjectionSnapshot) {
-        byRegistry.remove(registry)?.let(::unindex)
+    private fun unregister(old: ProjectionRegistration) {
+        byRegistry.remove(old.registry)
+        val owners = byOutput.getValue(old.output)
+        if (owners.size == 1) byOutput.remove(old.output) else byOutput[old.output] = owners - old
     }
 
-    private fun unindex(registration: ProjectionRegistration) {
-        val output = registration.output
-        val owners = byOutput.getValue(output)
-        if (owners.size == 1) byOutput.remove(output) else byOutput[output] = owners - registration
-    }
-
-    private fun validate(registry: ProjectionSnapshot) {
-        val registration = byRegistry[registry] ?: return
-        val output = registration.output
-        val owners = byOutput.getValue(output)
-        check(owners.none { it !== registration && it.registry.parent === registry.parent }) {
+    private fun register(registry: ProjectionSnapshot, output: OutputIdentity) {
+        val owners = byOutput[output].orEmpty()
+        check(owners.none { it.registry.parent === registry.parent }) {
             "Ambiguous projection ownership for ${output.value::class.simpleName}. " +
                 "Two sibling Syzygies returned the same state instance. Return a distinct instance from each sibling."
         }
+        val registration = ProjectionRegistration(registry, output)
+        byRegistry[registry] = registration
+        byOutput[output] = owners + registration
     }
 
     fun contains(registry: ProjectionSnapshot): Boolean = registry in byRegistry
@@ -85,7 +73,7 @@ internal class ProjectionRegistrations {
         if (parent != null && previous == null &&
             (parent.supports(output.value::class) || output in byOutput)
         ) return null
-        if (previous != null && (parent == null || previous.registry.includes(parent))) {
+        if (previous != null && previous.registry.isInBranch(parent)) {
             val current = byRegistry[previous.registry]
             // A live producer may already be ahead of a UI holding an older frame. An
             // equal sibling cannot take that frame just because the producer moved on.
@@ -95,60 +83,54 @@ internal class ProjectionRegistrations {
             }
         }
 
-        // Resolve an equal replacement or a reboxed child within the rendering branch.
-        val candidates = replacements?.value?.get(output.value::class)?.value
-        if (candidates != null && candidates.isCurrent()) {
-            val bucket = candidates.byHash[output.value.hashCode()]
-            if (bucket != null) {
-                replacement(bucket, output, parent)?.let { return it }
-            }
-            // An ordinary mutable model may have changed its hash without a snapshot write.
+        val byType = replacements?.value ?: return select(byRegistry.values, output, parent)
+        val candidates = byType[output.value::class] ?: return null
+        val bucket = candidates.bucket(output.value)
+        if (bucket != null) select(bucket, output, parent)?.let { return it }
+        // A plain mutable model can change its hash without a snapshot write.
+        return select(candidates.entries, output, parent)
+    }
+
+    // toMap() captures the immutable assignment in O(1). Group it only on the first
+    // equality lookup. For small trees a scan costs less than building the index.
+    private fun replacementIndex() = if (byRegistry.size < 8) null else {
+        val committed = byRegistry.toMap()
+        lazy { committed.values.groupBy { it.output.value::class }.mapValues { Candidates(it.value) } }
+    }
+
+    private class Candidates(val entries: List<ProjectionRegistration>) {
+        private inner class Buckets(val version: SnapshotId) {
+            val byHash by derivedStateOf { entries.groupBy { it.output.value.hashCode() } }
         }
-        return replacement(byRegistry.values, output, parent)
-    }
 
-    // Build only on the slow path and hash only the requested type. A new assignment
-    // drops the cache and any old graph references.
-    private class Candidates(val byHash: Map<Int, List<ProjectionRegistration>>) {
-        // Reading derived state can advance a private snapshot ID between siblings.
-        // Use the global version as a conservative bound on the lifetime of a batch.
-        private val version = Snapshot.global { Snapshot.current.snapshotId }
+        @Volatile private var cached: Buckets? = null
 
-        fun isCurrent() = version == Snapshot.global { Snapshot.current.snapshotId }
-    }
-
-    // For small trees, scanning a few registrations avoids building two maps.
-    private fun replacementIndex() = if (byRegistry.size < 8) null else derivedStateOf {
-        byRegistry.values.groupBy { it.output.value::class }.mapValues { (_, entries) ->
-            derivedStateOf {
-                Candidates(entries.groupBy { it.output.value.hashCode() })
-            }
+        fun bucket(value: Any): List<ProjectionRegistration>? {
+            // Rebuild once per global snapshot for plain mutations. Derived state also
+            // tracks observable hash changes within the reader's snapshot.
+            val version = Snapshot.global { Snapshot.current.snapshotId }
+            val current = cached?.takeIf { it.version == version } ?: Buckets(version).also { cached = it }
+            return current.byHash[value.hashCode()]
         }
     }
 
-    private fun replacement(
+    fun exact(output: OutputIdentity, parent: ProjectionSnapshot?): ProjectionRegistration? =
+        byOutput[output]?.let { select(it, output, parent) }
+
+    // Only the same instance forwarded along one chain can have multiple owners.
+    // Choose the deepest one, whether the request matched by identity or equality.
+    private fun select(
         candidates: Collection<ProjectionRegistration>,
         output: OutputIdentity,
         parent: ProjectionSnapshot?,
     ): ProjectionRegistration? {
-        var replacement: OutputIdentity? = null
-        for (candidate in candidates) {
-            if (parent != null && !candidate.registry.includes(parent)) continue
-            if (!candidate.output.matches(output)) continue
-            if (replacement != null && candidate.output != replacement) ambiguous(output)
-            replacement = candidate.output
-        }
-        return replacement?.let { exact(it, parent) }
-    }
-
-    // When a parent forwards its child's object, the deepest producer in that chain owns it.
-    fun exact(output: OutputIdentity, parent: ProjectionSnapshot?): ProjectionRegistration? {
-        val owners = byOutput[output] ?: return null
         var match: ProjectionRegistration? = null
-        for (candidate in owners) {
-            if (parent != null && !candidate.registry.includes(parent)) continue
-            if (match == null || candidate.registry.includes(match.registry)) match = candidate
-            else if (!match.registry.includes(candidate.registry)) ambiguous(output)
+        for (candidate in candidates) {
+            if (!candidate.registry.isInBranch(parent)) continue
+            if (!candidate.output.matches(output)) continue
+            if (match != null && candidate.output != match.output) ambiguous(output)
+            if (match == null || candidate.registry.isInBranch(match.registry)) match = candidate
+            else if (!match.registry.isInBranch(candidate.registry)) ambiguous(output)
         }
         return match
     }

@@ -17,12 +17,17 @@ class ProjectionCompilerTest {
 
     @Test
     fun generatedProjectionsAreDiscoveredEvenWithSameNamedFunctionsInTwoFeatures() {
-        val feature = compile("Feature", common = true)
+        val feature = compile("Feature", common = true, checkMessages = { log ->
+            assertTrue(log, "@ContributesProjection:" !in log)
+        })
         val other = compile("OtherFeature")
-        val app = compile("App", dependencies = listOf(feature, other))
+        val app = compile("App", dependencies = listOf(feature, other), checkMessages = { log ->
+            val warning = log.lines().single { "@ContributesProjection:" in it }
+            assertTrue(log, "warning:" in warning && "Unused" in warning && "@PublishedApi" in warning)
+        })
         val urls = listOf(app, feature, other).map { it.toURI().toURL() }.toTypedArray()
         URLClassLoader(urls, javaClass.classLoader).use {
-            it.loadClass("example.AppKt").getMethod("exerciseProjections").invoke(null)
+            it.loadClass("consumer.AppKt").getMethod("exerciseProjections").invoke(null)
         }
     }
 
@@ -36,8 +41,33 @@ class ProjectionCompilerTest {
     }
 
     @Test
+    fun inaccessibleProjectionKeysHaveSourceDiagnostics() {
+        val dependency = compile("ExternalState")
+        compile("InaccessibleKeys", dependencies = listOf(dependency), errors = listOf(
+            "PrivateState as a projection key because it is private",
+            "Hidden as a projection key because it is private",
+            "Outer.Inner.Nested as a projection key because its enclosing class Outer is private",
+            "Container.Restricted as a projection key because it is protected",
+            "InternalLeaf is internal to another module",
+        ), checkMessages = { log ->
+            val errors = log.lines().filter { "@ContributesProjection:" in it }
+            assertEquals(log, 5, errors.size)
+            assertTrue(log, errors.all { "InaccessibleKeys.kt" in it && "error:" in it && "public" in it })
+        })
+    }
+
+    @Test
     fun memberAndLocalFunctionsHaveSourceDiagnostics() {
         compile("Nested", errors = listOf("top-level functions", "Move Nested", "Move Local"))
+    }
+
+    @Test
+    fun aRejectedHierarchyCannotReserveKeysOrReplaceTheirOriginalOwner() {
+        compile("Overlapping", errors = listOf("Duplicate projection"), checkMessages = { log ->
+            val errors = log.lines().filter { "Duplicate projection" in it }
+            assertEquals(log, 2, errors.size)
+            assertTrue(log, errors.all { "for B in AppScope" in it && "also provided by FirstB" in it })
+        })
     }
 
     @Test

@@ -108,6 +108,7 @@ annotation class ContributesProjection(val scope: KClass&lt;*&gt;)</code></pre>
         </figure>
         <p>Use a non-generic <code>@Composable</code> function returning <code>Unit</code>. Its first ordinary parameter is a non-null, non-generic state. It may take one additional <code>Modifier</code>. Declare injected dependencies as Kotlin context parameters. If the function omits the modifier, the generated projection ignores the caller’s modifier.</p>
         <p>The function may be private. A sealed state registers its concrete leaves. All type arguments of a generic leaf share its class key. A concrete state registers only its own class. Each key can have one projection in a scope.</p>
+        <p>Use <code>public</code> or <code>@PublishedApi internal</code> for key classes and their enclosing classes when the graph lives in another module. Plain <code>internal</code> works within one module and triggers a warning about cross-module use.</p>
       </section>
       <section id="projection">
         <h2>Projection</h2>

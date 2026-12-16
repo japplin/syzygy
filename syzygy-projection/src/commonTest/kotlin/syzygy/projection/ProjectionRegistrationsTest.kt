@@ -54,14 +54,19 @@ class ProjectionRegistrationsTest {
         val shared = Model(1)
         entries.publish(child, shared)
         entries.publish(first, shared)
+        val copy = OutputIdentity(shared.copy())
+        assertSame(child, entries.find(copy, first, null)?.registry)
         val other = entries.publish(second, shared.copy())
         val identity = OutputIdentity(shared)
         assertSame(child, entries.find(identity, first, null)?.registry)
         assertSame(child, entries.find(identity, null, other)?.registry)
         assertNull(entries.find(identity, second, null))
         assertFailsWith<IllegalStateException> {
-            entries.find(OutputIdentity(shared.copy()), null, null)
+            entries.find(copy, null, null)
         }
+        // Equal but distinct instances in the same chain are not forwarding.
+        entries.publish(child, shared.copy())
+        assertFailsWith<IllegalStateException> { entries.find(copy, first, null) }
         entries.remove(child)
         assertSame(first, entries.find(identity, null, null)?.registry)
     }
@@ -169,14 +174,46 @@ class ProjectionRegistrationsTest {
             next.forEach { (owner, identity) -> assertSame(owner, index.find(identity, null, null)?.registry) }
             assertEquals(0, hashes)
             assertEquals(0, comparisons)
-            Snapshot.withMutableSnapshot {
-                lookups.forEachIndexed { i, query ->
-                    assertSame(next[i].first, query.value?.registry)
+            repeat(3) { pass ->
+                comparisons = 0
+                hashes = 0
+                Snapshot.withMutableSnapshot {
+                    // Reuse the first window's queries only on the first pass. Later windows
+                    // must find equal copies without a cached query or a previous owner.
+                    lookups.forEachIndexed { i, query ->
+                        val owner = if (pass == 0) query.value else index.find(OutputIdentity(Value(i)), null, null)
+                        assertSame(next[i].first, owner?.registry)
+                    }
                 }
+                val stats = "$size replacements, pass $pass, $comparisons equality checks and $hashes hashes"
+                println(stats)
+                assertTrue(comparisons <= size * 2, stats)
+                assertTrue(hashes <= size * 3, stats)
             }
-            println("$size replacements, $comparisons equality checks and $hashes hashes")
-            assertTrue(comparisons <= size * 2)
-            assertTrue(hashes <= size * 3)
+        }
+    }
+
+    @Test
+    fun equalLookupUsesOnlyTheRequestedTypeInTheCurrentSnapshot() {
+        val unrelated = object {
+            override fun hashCode(): Int = error("Hashed an unrelated output")
+        }
+        val first = graph()
+        val second = graph()
+        entries.commit(buildMap {
+            put(graph(), OutputIdentity(unrelated))
+            repeat(10) { put(graph(), OutputIdentity(Model(it))) }
+            put(first, OutputIdentity(Model(42)))
+        })
+        fun lookup() = entries.find(OutputIdentity(Model(42)), null, null)?.registry
+        val before = Snapshot.takeSnapshot()
+        try {
+            entries.commit(mapOf(first to null, second to OutputIdentity(Model(42))))
+            assertSame(second, lookup())
+            assertSame(first, before.enter { lookup() })
+            assertSame(second, lookup())
+        } finally {
+            before.dispose()
         }
     }
 
@@ -206,11 +243,13 @@ class ProjectionRegistrationsTest {
         val owners = models.map { graph() }
         entries.commit(owners.zip(models.map(::OutputIdentity)).toMap())
         fun lookup() = entries.find(old.output, null, old)?.registry
-        assertSame(owners[1], lookup())
-        models[2].id = 1
-        assertFailsWith<IllegalStateException> { lookup() }
-        models[1].id = 0
-        assertSame(owners[2], lookup())
+        Snapshot.withMutableSnapshot {
+            assertSame(owners[1], lookup())
+            models[2].id = 1
+            assertFailsWith<IllegalStateException> { lookup() }
+            models[1].id = 0
+            assertSame(owners[2], lookup())
+        }
         entries.remove(owners[2])
         assertNull(lookup())
     }

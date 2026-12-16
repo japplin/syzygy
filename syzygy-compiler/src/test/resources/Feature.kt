@@ -8,11 +8,13 @@ import dev.zacsweers.metro.Named
 import syzygy.projection.ContributesProjection
 
 sealed interface Search {
-    data object Loading : Search
     sealed interface Finished : Search
     data class Results<T>(val count: T) : Finished
     data object Failed : Finished
 }
+
+@PublishedApi internal data object Loading : Search
+fun initialSearch(): Search = Loading
 
 class Strings(val prefix: String)
 class Recorder {
@@ -24,7 +26,7 @@ context(@Named("title") strings: Strings, _: Recorder)
 @Composable
 private fun SearchScreen(state: Search, modifier: Modifier = Modifier) {
     val text = when (state) {
-        Search.Loading -> "loading"
+        Loading -> "loading"
         is Search.Results<*> -> state.count.toString()
         Search.Failed -> "error"
     }

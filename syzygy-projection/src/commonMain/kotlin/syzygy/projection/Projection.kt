@@ -62,13 +62,20 @@ internal fun ProjectOutput(output: Any, modifier: Modifier, host: ProjectionHost
     ProjectWithTransitions(frame, modifier)
 }
 
-internal class ProjectionFrame(private val value: Any, val registry: ProjectionSnapshot, local: Boolean = false) {
+internal class ProjectionFrame private constructor(
+    private val value: Any,
+    private val registry: ProjectionSnapshot,
+    val owner: ProjectionRegistration?,
+) {
+    constructor(owner: ProjectionRegistration) : this(owner.output.value, owner.registry, owner)
+    constructor(value: Any, parent: ProjectionSnapshot) : this(value, parent, null)
+
     @Suppress("UNCHECKED_CAST")
     private val type = value::class as KClass<Any>
     private val transition = registry.findTransition(type)
     // An incoming graph can supply the first rule. Ordinary local rows without
     // rules stay inline so their effects run in order with the enclosing renderer.
-    val movable = !local || transition != null
+    val movable = owner != null || transition != null
 
     fun transformFrom(old: ProjectionFrame): ContentTransform? =
         if (old.type == type) transition?.transform(old.value, value) else null
@@ -117,9 +124,9 @@ internal class ProjectionSnapshot(
         }
     }
 
-    // Recognize when an ancestor returns a result already registered by a descendant.
-    fun includes(ancestor: ProjectionSnapshot): Boolean =
-        this === ancestor || parent?.includes(ancestor) == true
+    // A root lookup searches the whole host. Nested lookups stay in the rendering branch.
+    fun isInBranch(ancestor: ProjectionSnapshot?): Boolean =
+        ancestor == null || this === ancestor || parent?.isInBranch(ancestor) == true
 
     // Registration runs in presentation. Only the UI should initialize a projection.
     fun supports(type: KClass<*>): Boolean = type in projections

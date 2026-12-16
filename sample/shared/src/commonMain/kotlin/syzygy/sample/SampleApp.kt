@@ -46,7 +46,7 @@ import syzygy.projection.ProjectionHost
 class SampleApp : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val host = ProjectionHost()
-    private val presentation = createAppPresentation(appGraphFactory(host), scope, Dispatchers.Main.immediate)
+    private val presentation = createAppPresentation(appGraphFactory(host), scope)
 
     internal val isActive: Boolean get() = scope.isActive
 
@@ -58,7 +58,7 @@ class SampleApp : AutoCloseable {
                     Column(Modifier.widthIn(max = 560.dp).verticalScroll(rememberScrollState())) {
                         AppBar()
                         HorizontalDivider()
-                        presentation.value?.let { state -> host.Project(state) }
+                        host.Project(presentation.value)
                     }
                 }
             }

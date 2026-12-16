@@ -95,7 +95,6 @@ footer nav { margin-left: auto; font-size: 14px; gap: 24px }
   pointer-events: none;
 }
 .hero .wrap { padding-block: clamp(80px, 7vw, 110px) clamp(88px, 8vw, 126px) }
-.hero .label { margin-bottom: 25px }
 .hero h1 {
   font-size: min(6.4vw, 96px);
   letter-spacing: -.04em;
@@ -345,7 +344,6 @@ body:has(dialog[open]) { overflow: hidden }
   .header nav a { padding: 5px 0 }
   .hero { display: flex; flex-direction: column }
   .hero .wrap { padding-block: 48px 0 }
-  .hero .label { font-size: 11px; margin-bottom: 20px }
   .hero h1 { font-size: min(13vw, 76px) }
   .hero .lead { max-width: 490px; margin-block: 18px 25px; font-size: 17px }
   .sky { position: relative; top: auto; right: auto; order: 2; transform: none; width: 125%; max-width: 735px; margin: -4vw 0 -4vw 50%; translate: -58%; mask-image: linear-gradient(transparent,#000 17%,#000 90%,transparent) }

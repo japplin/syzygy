@@ -251,30 +251,38 @@ fun presentCounter(id: String): CounterState =
         <p>Presentation and rendering run in <strong>two separate compositions</strong>. The application starts presentation, exposes its state to the UI, and supplies one <a href="api.html#projection-host"><code>ProjectionHost</code></a> to both sides. Presenters only call <code>syzygy</code> and return their own types.</p>
         <figure class="snippet">
           <figcaption>AppPresentation.kt · Presentation composition</figcaption>
-          <pre tabindex="0"><code class="kotlin">import androidx.appstate.transform.transform
+          <pre tabindex="0"><code class="kotlin">import androidx.appstate.transform.RunnableTransformScope
 import androidx.compose.runtime.State
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import syzygy.syzygy
 
 internal fun createAppPresentation(
     createGraph: () -&gt; AppGraph,
     scope: CoroutineScope,
-    dispatcher: CoroutineDispatcher,
-): State&lt;AppUiState?&gt; {
-    return transform(initialValue = null, scope = scope, dispatcher = dispatcher) {
-        syzygy(createGraph = createGraph) { graph -&gt;
-            graph.presenter.present()
+): State&lt;AppUiState&gt; {
+    val transforms = RunnableTransformScope()
+    val runner = scope.launch(start = CoroutineStart.UNDISPATCHED) { transforms.run() }
+    return try {
+        transforms.launchTransform {
+            syzygy(createGraph = createGraph) { graph -&gt;
+                graph.presenter.present()
+            }
         }
+    } catch (failure: Throwable) {
+        runner.cancel()
+        throw failure
     }
 }</code></pre>
         </figure>
+        <p>AppState Transform 1.0.0-alpha05 lets <code>launchTransform</code> compute the first value synchronously. This overload needs a running scope, so <code>CoroutineStart.UNDISPATCHED</code> starts <code>run()</code> immediately. The sample starts presentation on Main and keeps recomposition on the same dispatcher.</p>
         <p>The coroutine scope determines how long presentation runs. In the sample, <a href="https://github.com/japplin/syzygy/blob/main/sample/shared/src/commonMain/kotlin/syzygy/sample/SampleApp.kt">SampleApp</a> owns that scope and one projection host. The Android Application keeps the same instance across Activity recreation. On desktop, iOS, and the web, the root UI owns it.</p>
         <figure class="snippet">
           <figcaption>SampleApp.kt · Shared presentation</figcaption>
           <pre tabindex="0"><code class="kotlin">private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 private val host = ProjectionHost()
-private val presentation = createAppPresentation(appGraphFactory(host), scope, Dispatchers.Main.immediate)</code></pre>
+private val presentation = createAppPresentation(appGraphFactory(host), scope)</code></pre>
         </figure>
         <p>The sample’s <a href="https://github.com/japplin/syzygy/blob/main/sample/shared/src/commonMain/kotlin/syzygy/sample/Graphs.kt"><code>appGraphFactory</code></a> binds the host into the root graph. All child registries inherit the same host.</p>
       </section>
@@ -295,7 +303,7 @@ fun AppProjection(output: AppUiState, modifier: Modifier = Modifier) {
         <p>In the UI composition, read the published state and call the host’s <code>Project</code> for the root. Inside a projection, call the top-level <code>Project(child)</code> for a child. Both calls render UI and return <code>Unit</code>.</p>
         <figure class="snippet">
           <figcaption>UI composition · Shared rendering</figcaption>
-          <pre tabindex="0"><code class="kotlin">presentation.value?.let { state -&gt; host.Project(state) }</code></pre>
+          <pre tabindex="0"><code class="kotlin">host.Project(presentation.value)</code></pre>
         </figure>
         <p>The same <code>Project</code> calls also connect the <a href="#back">Back strategies</a> supplied by the graphs.</p>
         <p>Keep <code>syzygy</code> in the presenter composition and all rendering calls in the UI composition. Only the application setup and graph bindings need to know about the shared host.</p>
@@ -327,6 +335,7 @@ fun ProfileScreen(state: ProfileState, modifier: Modifier = Modifier) {
         <p>For a preview or direct call, supply the context yourself with <code>context(previewStrings) { ProfileScreen(state) }</code>. A nested <code>Project(child)</code> selects the child’s projection and its graph dependencies independently.</p>
         <h3>Render a sealed state</h3>
         <p>One function accepting a non-generic sealed class or interface can handle a whole hierarchy. The function may be private. The compiler registers every concrete leaf, including leaves under nested sealed types. A generic leaf such as <code>Results&lt;T&gt;</code> has one key for all type arguments. A second projection for the same key in that scope is an error. Transitions still compare values of the same concrete type.</p>
+        <p>Metro references each key directly in the generated graph. The compiler rejects private or protected keys and checks every enclosing class. Plain <code>internal</code> works for a graph in the same module. The compiler warns because a graph in another module needs the key and its enclosing classes to be <code>public</code> or <code>@PublishedApi internal</code>.</p>
         <figure class="snippet">
           <figcaption>One projection, two keys</figcaption>
           <pre tabindex="0"><code class="kotlin">sealed interface SearchState {
@@ -493,20 +502,15 @@ interface TracedRegistry : ProjectionRegistry, AutoCloseable {
       </section>
       <section id="testing">
         <h2>Test a presenter</h2>
-        <p>Supply a test graph through the factory, invoke callbacks on the returned state, and assert the next value. Rendering is optional. In AppState Transform, <code>advance()</code> drives recomposition.</p>
+        <p>Supply a test graph through the factory and read the first state immediately. After invoking a callback, call <code>advance()</code> to drive recomposition and check the next value. Rendering is optional.</p>
         <figure class="snippet">
           <figcaption>AppState Transform · Sample test body</figcaption>
           <pre tabindex="0"><code class="kotlin">transformTest {
-    val state = createAppPresentation(
-        appGraphFactory(ProjectionHost()),
-        backgroundScope,
-        testDispatcher,
-    )
-    advance()
-    val home = checkNotNull(state.value).screen as HomeState
+    val state = createAppPresentation(appGraphFactory(ProjectionHost()), backgroundScope)
+    val home = state.value.screen as HomeState
     home.onOpenProfile()
     advance()
-    assertEquals(Destination.Profile, checkNotNull(state.value).entry.route)
+    assertEquals(Destination.Profile, state.value.entry.route)
 }</code></pre>
         </figure>
         <p>For the <a href="#alignment">core counter</a>, run <code>moleculeFlow</code> in immediate mode and collect it with Turbine. The core module’s JVM test source set already includes Molecule, Turbine, coroutines-test, and JUnit.</p>

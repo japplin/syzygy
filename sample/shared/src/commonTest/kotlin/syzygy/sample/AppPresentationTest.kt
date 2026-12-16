@@ -4,20 +4,47 @@ import androidx.appstate.transform.testing.transformTest
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.job
 import syzygy.projection.ProjectionHost
 
 class AppPresentationTest {
     @Test
+    fun firstStateIsReadyImmediatelyAndNavigationReusesItsGraph() = transformTest {
+        val factory = appGraphFactory(ProjectionHost())
+        var creations = 0
+        val state = createAppPresentation({ factory().also { creations++ } }, backgroundScope)
+
+        assertEquals(Destination.Home, state.value.entry.route)
+        (state.value.screen as HomeState).onOpenProfile()
+        advance()
+        assertEquals(Destination.Profile, state.value.entry.route)
+        assertEquals(1, creations)
+    }
+
+    @Test
+    fun failedFirstPresentationStopsTheRunner() = transformTest {
+        val failure = IllegalStateException("graph creation failed")
+        val thrown = assertFailsWith<IllegalStateException> {
+            createAppPresentation({ throw failure }, backgroundScope)
+        }
+        assertSame(failure, thrown)
+        advance()
+        assertFalse(backgroundScope.coroutineContext.job.children.any())
+    }
+
+    @Test
     fun dismissedDialogCannotSaveOrDismissANewDraft() = transformTest {
-        val state = createAppPresentation(appGraphFactory(ProjectionHost()), backgroundScope, testDispatcher)
+        val state = createAppPresentation(appGraphFactory(ProjectionHost()), backgroundScope)
+        (state.value.screen as HomeState).onOpenProfile()
         advance()
-        (checkNotNull(state.value).screen as HomeState).onOpenProfile()
+        (state.value.screen as ProfileState).onOpenSettings()
         advance()
-        (checkNotNull(state.value).screen as ProfileState).onOpenSettings()
-        advance()
-        fun settings() = checkNotNull(state.value).screen as SettingsState
+        fun settings() = state.value.screen as SettingsState
 
         settings().onOpenRename()
         advance()
@@ -40,27 +67,26 @@ class AppPresentationTest {
     @Test
     fun returningHomeStartsANewTimer() = transformTest {
         val graph = appGraphFactory(ProjectionHost()).invoke()
-        val presentation = createAppPresentation({ graph }, backgroundScope, testDispatcher)
+        val presentation = createAppPresentation({ graph }, backgroundScope)
         assertNull(graph.backStrategy.backAction())
 
-        advance()
-        val home = checkNotNull(presentation.value).screen as HomeState
+        val home = presentation.value.screen as HomeState
         assertEquals("Hello, Ada", home.greeting)
         assertEquals(0, home.secondsOnScreen)
 
         advanceTimeBy(1.seconds)
         advance()
-        val updatedHome = checkNotNull(presentation.value).screen as HomeState
+        val updatedHome = presentation.value.screen as HomeState
         assertEquals(1, updatedHome.secondsOnScreen)
 
         updatedHome.onOpenProfile()
         advance()
-        val profile = checkNotNull(presentation.value)
+        val profile = presentation.value
         assertEquals(Destination.Profile, profile.entry.route)
 
         checkNotNull(graph.backStrategy.backAction()).invoke()
         advance()
-        val returnedHome = checkNotNull(presentation.value).screen as HomeState
+        val returnedHome = presentation.value.screen as HomeState
         assertEquals(0, returnedHome.secondsOnScreen)
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -486,17 +487,22 @@ class ProjectionResolutionTest {
     }
 
     @Test
-    fun presentationCannotRenderItsOwnResultLaterInTheSamePass() = transformTest {
-        val failure = assertTransformFails {
-            val host = ProjectionHost()
-            val registry = Registry(host, mapOf(Row::class to Renderer<Row>("row", mutableListOf())))
-            transform(Unit, scope = this, dispatcher = testDispatcher) {
-                val result = syzygy(createGraph = { registry }) { Row(42) }
-                host.Project(result)
+    fun presentationCannotRenderLaterInTheSamePass() = transformTest {
+        for (projected in listOf(true, false)) {
+            val failure = assertTransformFails {
+                val host = ProjectionHost()
+                val registry = if (projected) {
+                    Registry(host, mapOf(Row::class to Renderer<Row>("row", mutableListOf())))
+                } else Registry(host, emptyMap())
+                transform(Unit, scope = this, dispatcher = testDispatcher) {
+                    val result = syzygy(createGraph = { registry }) { Row(42) }
+                    // A derived read can advance the snapshot ID within the same composition.
+                    host.Project(derivedStateOf { result }.value)
+                }
+                advance()
             }
-            advance()
+            assertTrue(failure.message.orEmpty().contains("separate UI composition"))
         }
-        assertTrue(failure.message.orEmpty().contains("separate UI composition"))
     }
 
     @Test

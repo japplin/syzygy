@@ -190,8 +190,9 @@ The compiler extension depends on Kotlin and Metro compiler internals. This
 checkout tests Kotlin **2.5.0**, Metro **1.6.1** and Compose Multiplatform **1.13.0**.
 The libraries request Compose Runtime **1.13.1**. The standalone JVM consumer
 renders generated projections with that version. The desktop sample and JVM
-tests that use AppState Transform resolve **1.14.0-alpha01**. Forcing the older
-runtime onto those classpaths can break Transform's saveable state calls.
+tests that use AppState Transform **1.0.0-alpha05** resolve **1.14.0-alpha03**.
+Forcing the older runtime onto those classpaths can break Transform's saveable
+state calls.
 
 When changing the [version catalog](gradle/libs.versions.toml), run both the
 compiler fixtures and the separate consumer tests. Check the resolved versions

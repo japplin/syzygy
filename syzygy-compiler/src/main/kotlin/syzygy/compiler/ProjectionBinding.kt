@@ -28,10 +28,10 @@ internal class ProjectionBinding(
     private val context: IrPluginContext,
     private val function: IrSimpleFunction,
     private val container: IrClass,
+    private val inputs: List<IrValueParameter>,
 ) {
     private val finder = context.finderForSource(function.file)
     private val projection = requireNotNull(finder.findClass(ClassId.topLevel(FqName("syzygy.projection.Projection"))))
-    private val inputs = function.parameters.filter { it.kind == IrParameterKind.Regular }
     private val dependencies = function.parameters.filter { it.kind == IrParameterKind.Context }
     private val builder = DeclarationIrBuilder(context, container.symbol)
 
