@@ -53,11 +53,15 @@ class ProjectionHost {
             }
         }
         val registry = retain(parent, retainGraph) {
-            ProjectionSnapshot(this, parent, graph.projections, graph.projectionTransitions, retainGraph)
+            ProjectionSnapshot(
+                this, parent, graph.projections, graph.projectionTransitions, retainGraph,
+                back = (graph as? BackAlignment)?.let(::AlignedBack),
+            )
         }
         return withCompositionLocal(LocalPresentation provides registry) {
             val result = content()
             register(registry, result)
+            registry.back?.Publish(result)
             presentationPass = Snapshot.current.snapshotId
             result
         }

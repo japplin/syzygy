@@ -100,7 +100,7 @@
           <p class="label">Compose Multiplatform sample</p>
           <h2 id="example-title">A Syzygy for one edit.</h2>
           <p>Opening Rename starts a child Syzygy inside Settings. Its <code>RenameGraph</code> supplies the presenter that owns the draft and the projection that draws the dialog.</p>
-          <p>The text field and buttons share that graph. Each keystroke updates plain Kotlin state. When the edit ends, the dialog and its dependencies can go away while Settings stays open.</p>
+          <p>The graph also supplies the edit session as its Back strategy. Back discards the draft and closes the dialog while Settings stays open.</p>
           <a class="more" href="sample.html">Follow the Rename dialog <span class="arrow" aria-hidden="true">→</span></a>
         </div>
         <div class="editor">
@@ -108,12 +108,13 @@
           <figure class="snippet">
             <figcaption>Graph</figcaption>
             <pre tabindex="0"><code class="kotlin">@GraphExtension(RenameScope::class)
-interface RenameGraph : ProjectionRegistry {
+interface RenameGraph : ProjectionRegistry, BackAlignment {
+    override val backStrategy: RenameSession
     val presenter: RenamePresenter
 
     @GraphExtension.Factory
     fun interface Factory {
-        fun create(): RenameGraph
+        fun create(@Provides session: RenameSession): RenameGraph
     }
 }</code></pre>
           </figure>
@@ -122,28 +123,16 @@ interface RenameGraph : ProjectionRegistry {
             <pre tabindex="0"><code class="kotlin">val rename = renameSession?.let { session -&gt;
     syzygy(
         key = session,
-        createGraph = renameGraphFactory::create,
+        createGraph = { renameGraphFactory.create(session) },
     ) { child -&gt;
-        child.presenter.present(
-            isActive = {
-                navigator.current === entry &amp;&amp; renameSession === session
-            },
-            onDismiss = { renameSession = null },
-        )
+        child.presenter.present()
     }
 }</code></pre>
           </figure>
           <figure class="snippet">
             <figcaption>UI</figcaption>
             <pre tabindex="0"><code class="kotlin">val active = LocalProjectionActive.current
-if (active) output.rename?.let { rename -&gt;
-    BackOverlay(
-        order = 0,
-        onBackPress = rename.onDismiss,
-    ) {
-        Project(rename)
-    }
-}</code></pre>
+if (active) output.rename?.let { Project(it) }</code></pre>
           </figure>
         </div>
       </div>

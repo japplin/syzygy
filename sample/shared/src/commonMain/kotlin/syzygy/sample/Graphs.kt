@@ -7,6 +7,7 @@ import dev.zacsweers.metro.Multibinds
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.createGraphFactory
+import syzygy.projection.BackAlignment
 import syzygy.projection.ProjectionHost
 import syzygy.projection.ProjectionRegistry
 import syzygy.projection.ProjectionTransition
@@ -17,7 +18,9 @@ internal fun appGraphFactory(host: ProjectionHost): () -> AppGraph {
 }
 
 @DependencyGraph(AppScope::class)
-interface AppGraph : ProjectionRegistry {
+interface AppGraph : ProjectionRegistry, BackAlignment {
+    override val backStrategy: Navigator<Destination>
+
     @Multibinds(allowEmpty = true)
     val metroProjectionTransitions: Set<ProjectionTransition<*>>
     override val projectionTransitions get() = metroProjectionTransitions
@@ -69,11 +72,12 @@ interface SettingsGraph : ProjectionRegistry {
 }
 
 @GraphExtension(RenameScope::class)
-interface RenameGraph : ProjectionRegistry {
+interface RenameGraph : ProjectionRegistry, BackAlignment {
+    override val backStrategy: RenameSession
     val presenter: RenamePresenter
 
     @GraphExtension.Factory
     fun interface Factory {
-        fun create(): RenameGraph
+        fun create(@Provides session: RenameSession): RenameGraph
     }
 }

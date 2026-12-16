@@ -49,9 +49,7 @@ kotlin {
             api(libs.compose.multiplatform.ui)
             implementation(libs.compose.runtime.retain)
             implementation(libs.kotlinx.coroutines.core)
-        }
-        androidMain.dependencies {
-            implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.navigationevent.compose)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

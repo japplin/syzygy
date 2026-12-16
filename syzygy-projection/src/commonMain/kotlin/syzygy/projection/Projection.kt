@@ -80,9 +80,11 @@ internal class ProjectionFrame(private val value: Any, val registry: ProjectionS
         val projection = checkNotNull(registry.find(type)) {
             "The current graph has no projection for ${type.simpleName}."
         }
+        val current = active && LocalProjectionActive.current
+        registry.HandleBack(LocalRendering.current, value, current)
         CompositionLocalProvider(
             LocalRendering provides registry,
-            LocalProjectionActive provides (active && LocalProjectionActive.current),
+            LocalProjectionActive provides current,
         ) {
             projection.project(value, modifier)
         }
@@ -95,6 +97,7 @@ internal class ProjectionSnapshot(
     private val projections: Map<KClass<*>, Lazy<Projection<*>>>,
     transitions: Set<ProjectionTransition<*>>,
     private val retainGraph: () -> AutoCloseable,
+    val back: AlignedBack? = null,
 ) {
     private val transitionEntries = buildMap {
         for ((type, rules) in transitions.groupBy { it.outputType }) {

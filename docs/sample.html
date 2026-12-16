@@ -127,7 +127,7 @@
         </figure>
         <p>The stack remembers visits. Only the current screen’s presenter runs. Leaving Home cancels its timer. Returning to Home starts the count at zero, while the app-scoped <a href="https://github.com/japplin/syzygy/blob/main/sample/shared/src/commonMain/kotlin/syzygy/sample/Data.kt">UserRepository</a> keeps the saved name.</p>
         <p>Watch the Home Syzygy during the crossfade to Profile. Its presenter has stopped, yet Home is still visible. The UI keeps <code>HomeGraph</code> open until the fade finishes. The Profile Syzygy can already present and render its own screen.</p>
-        <p>The <a href="https://github.com/japplin/syzygy/blob/main/sample/shared/src/commonMain/kotlin/syzygy/sample/Projections.kt">root projection</a> uses <a href="guide.html#compiler"><code>@ContributesProjection(AppScope::class)</code></a> and wraps <code>Project(output.screen, modifier)</code> in a Back scope. Only the incoming screen can handle Back during the transition.</p>
+        <p>The <a href="https://github.com/japplin/syzygy/blob/main/sample/shared/src/commonMain/kotlin/syzygy/sample/Projections.kt">root projection</a> uses <a href="guide.html#compiler"><code>@ContributesProjection(AppScope::class)</code></a> and calls <code>Project(output.screen, modifier)</code>. The app graph exposes its navigator through <a href="guide.html#back"><code>BackAlignment</code></a>. Only the incoming screen can handle Back during the transition.</p>
       </section>
       <section id="rename">
         <h2>Open Rename</h2>
@@ -140,16 +140,13 @@
     val rename: RenameState?,
 )</code></pre>
         </figure>
-        <p>Each time Rename opens, <a href="https://github.com/japplin/syzygy/blob/main/sample/shared/src/commonMain/kotlin/syzygy/sample/Presenters.kt">SettingsPresenter</a> assigns a fresh <code>Any()</code> to <code>renameSession</code>. That object keys the graph and identifies which callbacks still belong to the current edit.</p>
+        <p>Each time Rename opens, <a href="https://github.com/japplin/syzygy/blob/main/sample/shared/src/commonMain/kotlin/syzygy/sample/Presenters.kt">SettingsPresenter</a> creates a fresh <code>RenameSession</code>. The session keys the graph and serves as its Back strategy. Metro injects that same session into the presenter for Cancel and Save.</p>
         <figure class="snippet">
           <figcaption>SettingsPresenter · Inside present</figcaption>
-          <pre tabindex="0"><code class="kotlin">var renameSession by remember { mutableStateOf&lt;Any?&gt;(null) }
+          <pre tabindex="0"><code class="kotlin">var renameSession by remember { mutableStateOf&lt;RenameSession?&gt;(null) }
 val rename = renameSession?.let { session -&gt;
-    syzygy(session, createGraph = renameGraphFactory::create) { child -&gt;
-        child.presenter.present(
-            isActive = { navigator.current === entry &amp;&amp; renameSession === session },
-            onDismiss = { renameSession = null },
-        )
+    syzygy(session, createGraph = { renameGraphFactory.create(session) }) { child -&gt;
+        child.presenter.present()
     }
 }</code></pre>
         </figure>
@@ -157,23 +154,19 @@ val rename = renameSession?.let { session -&gt;
         <p>Metro creates the projection when the dialog first renders. Its <code>OutlinedTextField</code> edits the draft directly, so typing never waits for the presenter to recompose. The field, the <code>AlertDialog</code>, and both buttons belong to the same UI region.</p>
         <figure class="snippet">
           <figcaption>SettingsProjection · Inside project</figcaption>
-          <pre tabindex="0"><code class="kotlin">if (active) output.rename?.let { rename -&gt;
-    BackOverlay(order = 0, onBackPress = rename.onDismiss) {
-        Project(rename)
-    }
-}</code></pre>
+          <pre tabindex="0"><code class="kotlin">if (active) output.rename?.let { Project(it) }</code></pre>
         </figure>
-        <p>Here <code>active</code> comes from <a href="api.html#active"><code>LocalProjectionActive.current</code></a>. The call to <code>Project(rename)</code> selects the child’s renderer because the Rename Syzygy produced that state. Only the <code>syzygy</code> call in presentation creates the child graph.</p>
+        <p>Here <code>active</code> comes from <a href="api.html#active"><code>LocalProjectionActive.current</code></a>. The call to <code>Project(it)</code> selects the child’s renderer because the Rename Syzygy produced that state. Only the <code>syzygy</code> call in presentation creates the child graph.</p>
         <p>Extracting the text field into a separate composable leaves the <a href="guide.html#boundaries">scope boundary</a> unchanged. Dismiss and reopen Rename to start a new Syzygy with a fresh graph and draft. Both edits use <code>RenameScope</code>.</p>
       </section>
       <section id="dismiss">
         <h2>Save or dismiss</h2>
         <ul>
           <li><strong>Back or Cancel</strong> dismisses the dialog. The local draft goes away, and Settings still shows the previous name.</li>
-          <li><strong>Save</strong> trims a nonblank draft, updates the shared repository, then dismisses. The presenter returns <code>rename = null</code>. The UI removes the overlay.</li>
-          <li><strong>Back from Settings</strong> reaches the screen callback. It pops only if the captured entry is still current. This protects the new screen from a late callback.</li>
+          <li><strong>Save</strong> trims a nonblank draft, updates the shared repository, then dismisses. The presenter returns <code>rename = null</code>. The UI removes the dialog.</li>
+          <li><strong>Back from Settings</strong> reaches the app navigator. It pops only if the captured entry is still current. This protects the new screen from a late callback.</li>
         </ul>
-        <p>The presenter checks <code>isActive()</code> before saving or dismissing. A late callback from a dismissed dialog cannot save its old draft or close a new edit, even if Settings stayed open.</p>
+        <p>The presenter checks <code>session.isActive</code> before saving. The session checks the current visit and draft again before dismissing. A late callback from a dismissed dialog cannot save its old draft or close a new edit, even if Settings stayed open.</p>
         <p>On Android, try recreating the Activity with a draft open. The draft stays in the running presenter composition. The sample stores names in memory, so restarting the process resets the name to Ada.</p>
       </section>
       <section id="verify">

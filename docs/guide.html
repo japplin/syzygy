@@ -92,7 +92,7 @@
                   </svg>
                 </td>
                 <td>
-                  <svg viewBox="0 0 200 96" role="img" aria-label="AppPresenter tracks the current visit and provides the Back action.">
+                  <svg viewBox="0 0 200 96" role="img" aria-label="AppPresenter tracks the current visit.">
                     <path class="trunk" d="M100 32V96"/>
                     <path d="M46 74V64Q46 54 56 54H144Q154 54 154 64V74"/>
                     <circle class="root" cx="100" cy="32" r="9"/>
@@ -101,7 +101,7 @@
                   </svg>
                 </td>
                 <td>
-                  <svg viewBox="0 0 200 96" role="img" aria-label="AppProjection wraps the screen in a BackScope.">
+                  <svg viewBox="0 0 200 96" role="img" aria-label="AppProjection renders the current screen.">
                     <path class="trunk" d="M100 32V96"/>
                     <circle class="root" cx="100" cy="32" r="9"/>
                     <circle cx="100" cy="74" r="6"/>
@@ -126,7 +126,7 @@
                   </svg>
                 </td>
                 <td>
-                  <svg viewBox="0 0 200 120" role="img" aria-label="SettingsProjection displays the name and Rename button in a column. An overlay hosts the dialog.">
+                  <svg viewBox="0 0 200 120" role="img" aria-label="SettingsProjection displays the name and Rename button in a column. It projects the current edit as a dialog.">
                     <path class="trunk" d="M100 0V32 M154 70V94Q154 104 144 104H110Q100 104 100 114V120"/>
                     <path d="M100 32V52 M58 70V62Q58 52 68 52H144Q154 52 154 62V70 M58 70V86 M28 100V96Q28 86 38 86H78Q88 86 88 96V100"/>
                     <circle class="root" cx="100" cy="32" r="9"/>
@@ -146,7 +146,7 @@
                   </svg>
                 </td>
                 <td>
-                  <svg viewBox="0 0 200 124" role="img" aria-label="RenamePresenter owns the draft and the Save and Dismiss actions.">
+                  <svg viewBox="0 0 200 124" role="img" aria-label="RenamePresenter owns the draft and shares the edit session with the Back strategy.">
                     <path class="trunk" d="M100 0V32"/>
                     <path d="M100 32V92 M40 92V74Q40 64 50 64H150Q160 64 160 74V92"/>
                     <circle class="root" cx="100" cy="32" r="9"/>
@@ -287,9 +287,7 @@ private val presentation = createAppPresentation(appGraphFactory(host), scope, D
           <pre tabindex="0"><code class="kotlin">@ContributesProjection(AppScope::class)
 @Composable
 fun AppProjection(output: AppUiState, modifier: Modifier = Modifier) {
-    BackScope(onBackPress = output.onBack) {
-        Project(output.screen, modifier)
-    }
+    Project(output.screen, modifier)
 }</code></pre>
         </figure>
         <p>Presentation checks whether the map contains the state class. The first rendering initializes the projection and its dependencies. Later renders reuse that entry for the lifetime of the registry.</p>
@@ -297,12 +295,9 @@ fun AppProjection(output: AppUiState, modifier: Modifier = Modifier) {
         <p>In the UI composition, read the published state and call the host’s <code>Project</code> for the root. Inside a projection, call the top-level <code>Project(child)</code> for a child. Both calls render UI and return <code>Unit</code>.</p>
         <figure class="snippet">
           <figcaption>UI composition · Shared rendering</figcaption>
-          <pre tabindex="0"><code class="kotlin">val back = remember { BackHost() }
-back.Content {
-    presentation.value?.let { state -> host.Project(state) }
-}</code></pre>
+          <pre tabindex="0"><code class="kotlin">presentation.value?.let { state -&gt; host.Project(state) }</code></pre>
         </figure>
-        <p>Connect the app’s Back button to <code>back.dispatchBack()</code>. On Android, use <code>AndroidBackHost(back)</code> in place of <code>back.Content</code> to connect system Back as well.</p>
+        <p>The same <code>Project</code> calls also connect the <a href="#back">Back strategies</a> supplied by the graphs.</p>
         <p>Keep <code>syzygy</code> in the presenter composition and all rendering calls in the UI composition. Only the application setup and graph bindings need to know about the shared host.</p>
       </section>
       <section id="compiler">
@@ -411,18 +406,36 @@ fun SearchScreen(state: SearchState) {
         </figure>
       </section>
       <section id="back">
-        <h2>Handle Back in the UI</h2>
-        <p>Your app owns routes, the back stack, and callbacks. Syzygy selects which visible branch receives Back. On Android, install <a href="api.html#android-back-host"><code>AndroidBackHost</code></a> once per dispatcher. For other input sources, use <a href="api.html#back-host"><code>BackHost.Content</code></a> and call <code>dispatchBack()</code>.</p>
-        <p>The root renderer wraps the current screen in <code>BackScope</code>. Inside Settings, the Rename dialog gets priority over that screen’s Back action.</p>
+        <h2>Let a graph handle Back</h2>
+        <p>Start with the dependency that knows what to do. In the sample, the navigator can pop a visit and the Rename session can discard a draft. Each implements <a href="api.html#back-strategy"><code>BackStrategy</code></a>. Neither needs to know about the other.</p>
         <figure class="snippet">
-          <figcaption>SettingsProjection · Dialog</figcaption>
-          <pre tabindex="0"><code class="kotlin">if (LocalProjectionActive.current) output.rename?.let { rename -&gt;
-    BackOverlay(order = 0, onBackPress = rename.onDismiss) {
-        Project(rename)
-    }
+          <figcaption>Navigator.kt · Inside Navigator&lt;Route&gt; : BackStrategy</figcaption>
+          <pre tabindex="0"><code class="kotlin">override fun backAction(): (() -&gt; Unit)? {
+    if (!canPop) return null
+    val entry = current
+    return { pop(from = entry) }
 }</code></pre>
         </figure>
-        <p>At each level, higher-order overlays go first. A modal overlay consumes Back even without a callback. Then the most recently registered active child scope gets a chance, followed by its parent. Set <code>active</code> explicitly for panes that share a screen.</p>
+        <p>Syzygy reads the strategy during presentation. The observable stack determines when to refresh the action. <code>pop(from = entry)</code> checks that the visit is still current when the event arrives. At Home the navigator returns <code>null</code>, so the platform can handle Back.</p>
+        <p>Add <a href="api.html#back-alignment"><code>BackAlignment</code></a> to the graph that owns the navigator. Metro supplies the same app-scoped instance to the strategy property and to presenters.</p>
+        <figure class="snippet">
+          <figcaption>Graphs.kt · App graph excerpt</figcaption>
+          <pre tabindex="0"><code class="kotlin">@DependencyGraph(AppScope::class)
+interface AppGraph : ProjectionRegistry, BackAlignment {
+    override val backStrategy: Navigator&lt;Destination&gt;
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideNavigator(): Navigator&lt;Destination&gt; =
+        Navigator(Destination.Home)
+
+    // Presenter, transitions and factory omitted
+}</code></pre>
+        </figure>
+        <h3>Follow one event</h3>
+        <p><code>host.Project(state)</code> and nested <code>Project(child)</code> calls connect each active branch to Compose’s navigation event dispatcher. The <a href="sample.html#rename">Rename graph</a> exposes its current edit as its strategy. While the dialog is open, Back dismisses it. Settings has no strategy, so another Back reaches the app navigator.</p>
+        <p>A child navigator can return <code>null</code> at the bottom of its own stack to give its parent the next event. For independently visible panes, let the strategies read shared focus state and return <code>null</code> outside the focused pane. Syzygy does not infer focus from draw order.</p>
+        <p>During a crossfade, outgoing renderings immediately lose eligibility. Rendering the same presentation in two windows connects each to its own dispatcher. For a toolbar button, the sample’s <a href="https://github.com/japplin/syzygy/blob/main/sample/shared/src/commonMain/kotlin/syzygy/sample/SampleApp.kt">ToolbarBack</a> sends a navigation event to that window’s dispatcher.</p>
       </section>
       <section id="lifetime">
         <h2>Graph lifetime and cleanup</h2>

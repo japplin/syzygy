@@ -39,7 +39,9 @@ class AppPresentationTest {
 
     @Test
     fun returningHomeStartsANewTimer() = transformTest {
-        val presentation = createAppPresentation(appGraphFactory(ProjectionHost()), backgroundScope, testDispatcher)
+        val graph = appGraphFactory(ProjectionHost()).invoke()
+        val presentation = createAppPresentation({ graph }, backgroundScope, testDispatcher)
+        assertNull(graph.backStrategy.backAction())
 
         advance()
         val home = checkNotNull(presentation.value).screen as HomeState
@@ -56,7 +58,7 @@ class AppPresentationTest {
         val profile = checkNotNull(presentation.value)
         assertEquals(Destination.Profile, profile.entry.route)
 
-        checkNotNull(profile.onBack).invoke()
+        checkNotNull(graph.backStrategy.backAction()).invoke()
         advance()
         val returnedHome = checkNotNull(presentation.value).screen as HomeState
         assertEquals(0, returnedHome.secondsOnScreen)

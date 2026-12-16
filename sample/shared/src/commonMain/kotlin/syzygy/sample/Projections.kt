@@ -19,8 +19,6 @@ import androidx.compose.ui.unit.dp
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.Inject
-import syzygy.projection.BackOverlay
-import syzygy.projection.BackScope
 import syzygy.projection.ContributesProjection
 import syzygy.projection.LocalProjectionActive
 import syzygy.projection.Project
@@ -38,9 +36,7 @@ class AppScreenTransition : ProjectionTransition<AppUiState> by projectionTransi
 @ContributesProjection(AppScope::class)
 @Composable
 fun AppProjection(output: AppUiState, modifier: Modifier = Modifier) {
-    BackScope(onBackPress = output.onBack) {
-        Project(output.screen, modifier)
-    }
+    Project(output.screen, modifier)
 }
 
 @ContributesProjection(HomeScope::class)
@@ -85,11 +81,7 @@ fun SettingsProjection(output: SettingsState, modifier: Modifier = Modifier) {
         Text(output.displayName)
         Button(onClick = output.onOpenRename, enabled = active) { Text("Rename") }
     }
-    if (active) output.rename?.let { rename ->
-        BackOverlay(order = 0, onBackPress = rename.onDismiss) {
-            Project(rename)
-        }
-    }
+    if (active) output.rename?.let { Project(it) }
 }
 
 @ContributesProjection(RenameScope::class)

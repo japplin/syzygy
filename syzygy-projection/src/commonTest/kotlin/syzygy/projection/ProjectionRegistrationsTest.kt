@@ -18,7 +18,7 @@ class ProjectionRegistrationsTest {
     private val host = ProjectionHost()
     private val entries = ProjectionRegistrations()
     private fun graph(parent: ProjectionSnapshot? = null) =
-        ProjectionSnapshot(host, parent, emptyMap(), emptySet()) { AutoCloseable {} }
+        ProjectionSnapshot(host, parent, emptyMap(), emptySet(), retainGraph = { AutoCloseable {} })
 
     private data class Model(var id: Int)
 

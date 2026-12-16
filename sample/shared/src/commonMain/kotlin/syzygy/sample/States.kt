@@ -5,7 +5,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 data class AppUiState(
     val entry: NavEntry<Destination>,
     val screen: Any,
-    val onBack: (() -> Unit)?,
 )
 
 data class HomeState(

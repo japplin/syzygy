@@ -52,10 +52,8 @@
         <a href="#transition-factory">projectionTransition</a>
         <a href="#active">LocalProjectionActive</a>
         <p class="label">Back handling</p>
-        <a href="#back-host">BackHost</a>
-        <a href="#android-back-host">AndroidBackHost</a>
-        <a href="#back-scope">BackScope</a>
-        <a href="#back-overlay">BackOverlay</a>
+        <a href="#back-strategy">BackStrategy</a>
+        <a href="#back-alignment">BackAlignment</a>
       </nav>
     </aside>
     <article>
@@ -63,7 +61,7 @@
       <h1>Public API</h1>
       <p class="lead">A Syzygy is a composable scope that aligns the lifetimes of a dependency graph, presentation, UI, and any additional participating dimensions.</p>
 
-      <p>Signatures show the public contract with implementation bodies omitted. Import core declarations from <code>syzygy</code> and projection declarations from <code>syzygy.projection</code>. Only <a href="#android-back-host">AndroidBackHost</a> is platform-specific.</p>
+      <p>Signatures show the public contract with implementation bodies omitted. Import core declarations from <code>syzygy</code> and projection declarations from <code>syzygy.projection</code>.</p>
       <section id="syzygy">
         <h2>syzygy</h2>
         <p>Creates or restores a <a href="guide.html#trees">Syzygy</a> and returns the result of its composable block. Each scope owns one graph instance. The block can call several presenters that share that graph. A nested <code>syzygy</code> call creates a child scope with its own graph.</p>
@@ -193,67 +191,31 @@ fun Project(output: Any, modifier: Modifier = Modifier): Unit</code></pre>
           <figcaption>syzygy.projection</figcaption>
           <pre tabindex="0"><code class="kotlin">val LocalProjectionActive: ProvidableCompositionLocal&lt;Boolean&gt;</code></pre>
         </figure>
-        <p>During a transition the outgoing rendering and its descendants read <code>false</code>, even if an inner transition is still active. Use <code>enabled = LocalProjectionActive.current</code> for controls. Back scopes and overlays already check this flag.</p>
+        <p>During a transition the outgoing rendering and its descendants read <code>false</code>, even if an inner transition is still active. Use <code>enabled = LocalProjectionActive.current</code> for controls. Back handling already checks this flag.</p>
       </section>
-      <section id="back-host">
-        <h2>BackHost</h2>
-        <p>Routes Back through one UI input owner. Use it directly for a custom platform integration.</p>
+      <section id="back-strategy">
+        <h2>BackStrategy</h2>
+        <p>Supplies the Back action for one Syzygy. A navigator, editing session or other graph dependency can implement it.</p>
         <figure class="snippet">
           <figcaption>syzygy.projection</figcaption>
-          <pre tabindex="0"><code class="kotlin">class BackHost {
-    val canHandleBack: Boolean
-    fun dispatchBack(): Boolean
-
-    @Composable
-    fun Content(content: @Composable () -&gt; Unit)
+          <pre tabindex="0"><code class="kotlin">fun interface BackStrategy {
+    fun backAction(): (() -&gt; Unit)?
 }</code></pre>
         </figure>
-        <p>Wrap the UI in <code>host.Content { … }</code>. Observe <code>canHandleBack</code> to decide when to enable platform interception. It includes blocking modal overlays. <code>dispatchBack()</code> returns true if the event was consumed. Otherwise the platform can handle it.</p>
+        <p>Syzygy calls <code>backAction()</code> during presentation. Read observable state there and put mutations in the returned function. Changing the observed state can replace or disable an action even when the output instance stays the same.</p>
+        <p>Return <code>null</code> to defer to an ancestor. A non-null action consumes the event. Capture the intended visit or session and check it is still current before mutating navigation state.</p>
       </section>
-      <section id="android-back-host">
-        <h2>AndroidBackHost</h2>
-        <p>Connects a BackHost to Android’s system Back dispatcher through Compose BackHandler.</p>
-        <figure class="snippet">
-          <figcaption>syzygy.projection · Android only</figcaption>
-          <pre tabindex="0"><code class="kotlin">@Composable
-fun AndroidBackHost(
-    host: BackHost = remember { BackHost() },
-    content: @Composable () -&gt; Unit,
-)</code></pre>
-        </figure>
-        <p>Install once per dispatcher around the UI that contains your Back scopes. The default remembers the host. Pass an existing <a href="#back-host">BackHost</a> when another input needs to use it too.</p>
-      </section>
-      <section id="back-scope">
-        <h2>BackScope</h2>
-        <p>Gives an active UI branch a Back action. Register it under a Back host.</p>
+      <section id="back-alignment">
+        <h2>BackAlignment</h2>
+        <p>An optional capability of a <a href="#projection-registry"><code>ProjectionRegistry</code></a>. Expose the strategy for this graph through <code>backStrategy</code>.</p>
         <figure class="snippet">
           <figcaption>syzygy.projection</figcaption>
-          <pre tabindex="0"><code class="kotlin">@Composable
-fun BackScope(
-    onBackPress: (() -&gt; Unit)? = null,
-    active: Boolean = true,
-    content: @Composable () -&gt; Unit,
-)</code></pre>
+          <pre tabindex="0"><code class="kotlin">interface BackAlignment {
+    val backStrategy: BackStrategy
+}</code></pre>
         </figure>
-        <p>After overlays, the most recently registered active child scope gets priority. If that branch cannot handle the event, its parent gets a chance. A null callback allows this fallback.</p>
-        <p>Set <code>active</code> from pane focus. An inactive scope or exiting projection excludes its entire subtree, including overlays.</p>
-      </section>
-      <section id="back-overlay">
-        <h2>BackOverlay</h2>
-        <p>Registers a layer above ordinary branches of the same parent.</p>
-        <figure class="snippet">
-          <figcaption>syzygy.projection</figcaption>
-          <pre tabindex="0"><code class="kotlin">@Composable
-fun BackOverlay(
-    order: Int,
-    onBackPress: (() -&gt; Unit)? = null,
-    modal: Boolean = true,
-    active: Boolean = true,
-    content: @Composable () -&gt; Unit,
-)</code></pre>
-        </figure>
-        <p>Use the layout’s draw order. Higher <code>order</code> wins, with the latest registration first on ties. If neither a descendant nor the callback handles Back, a modal overlay consumes it. Set <code>modal = false</code> to allow fallback. Inactive or outgoing layers are skipped.</p>
-        <p>Navigation remains application code. The <a href="sample.html#rename">sample dialog</a> uses the presenter’s dismiss callback as its Back action.</p>
+        <p><code>Project</code> connects the active rendering to the nearest Compose navigation event dispatcher. An eligible child handles Back before its ancestors. Graphs without a strategy are transparent. Outgoing projections and their descendants are ineligible even while their graphs remain open.</p>
+        <p>Each window uses its own dispatcher. If no dispatcher is present, rendering still works. If no handler is enabled, the dispatcher can use its normal fallback. See <a href="guide.html#back">Back handling</a> and the <a href="sample.html#rename">Rename example</a>.</p>
       </section>
       <a class="next" href="sample.html">Walk through the Compose Multiplatform sample <span class="arrow" aria-hidden="true">→</span></a>
     </article>

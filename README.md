@@ -147,14 +147,8 @@ transform<AppUiState?>(initialValue = null, scope = scope, dispatcher = dispatch
 Read the latest state and render it through the same host.
 
 ```kotlin
-back.Content {
-    presentation.value?.let { state -> host.Project(state) }
-}
+presentation.value?.let { state -> host.Project(state) }
 ```
-
-The sample’s Back button dispatches through `BackHost`. Desktop connects
-Escape to the same host. Android uses `AndroidBackHost(back)` to connect
-system Back.
 
 A graph that provides renderers implements `ProjectionRegistry`. Its map includes
 inherited bindings and uses the exact output class for lookup.
@@ -172,11 +166,7 @@ Presenters only work with their own state and callbacks.
    the dialog ends the edit while Settings stays open.
 
 ```kotlin
-if (LocalProjectionActive.current) output.rename?.let { rename ->
-    BackOverlay(order = 0, onBackPress = rename.onDismiss) {
-        Project(rename)
-    }
-}
+if (LocalProjectionActive.current) output.rename?.let { Project(it) }
 ```
 
 Use `host.Project(state)` at the root and `Project(child)` inside a renderer.
@@ -190,6 +180,36 @@ instance. See [renderer selection][ownership] for examples.
 
 Changing the producing graph gives the projection fresh `remember` values
 and effects. Ordinary updates from the same graph keep that UI state.
+
+## Align Back with a graph
+
+The [sample navigator][navigator] implements `BackStrategy`. It offers an action
+for the current visit, or `null` at Home. The action checks the captured entry
+when it runs so a late event cannot pop a newer visit.
+
+```kotlin
+override fun backAction(): (() -> Unit)? {
+    if (!canPop) return null
+    val entry = current
+    return { pop(from = entry) }
+}
+```
+
+Add `BackAlignment` to a `ProjectionRegistry` and expose the same scoped
+dependency the presenters use. Both interfaces live in `syzygy.projection`.
+
+```kotlin
+interface AppGraph : ProjectionRegistry, BackAlignment {
+    override val backStrategy: Navigator<Destination>
+    // Other graph bindings
+}
+```
+
+`Project` connects active renderings to Compose’s navigation event dispatcher.
+The [Rename graph][graphs] supplies its own `RenameSession` as the strategy.
+The first Back dismisses the draft. The next reaches the app navigator and
+pops Settings. A graph can omit `BackAlignment` or return `null` from its
+strategy to let an ancestor handle Back. [See the complete example][back].
 
 ## When a graph closes
 
@@ -206,7 +226,7 @@ holds, Syzygy closes it.
 - Graphs without cleanup need neither interface.
 
 During a transition, use `LocalProjectionActive.current` to disable controls
-on outgoing UI. Back scopes and overlays skip outgoing branches automatically.
+on outgoing UI. Outgoing projections and their descendants automatically stop handling Back.
 
 [Graph lifetime and cleanup][cleanup] · [Transitions][transitions] · [Back handling][back] · [Testing presenters][testing]
 

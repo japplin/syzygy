@@ -1,5 +1,6 @@
 package syzygy.sample
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -12,16 +13,16 @@ import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextRange
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
-import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
-import syzygy.projection.BackHost
 
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class SampleUiTest {
@@ -45,7 +46,7 @@ class SampleUiTest {
         val back = openRename()
         onNode(hasSetTextAction()).performTextReplacement("Draft")
         awaitText("Draft")
-        runOnIdle { assertTrue(back.dispatchBack()) }
+        runOnIdle { back.backCompleted() }
         awaitDismissal()
         onNodeWithText("Settings").assertExists()
         onNodeWithText("Ada").assertExists()
@@ -74,9 +75,16 @@ class SampleUiTest {
         onNodeWithText("Back").assertDoesNotExist()
     }
 
-    private fun ComposeUiTest.openRename(): BackHost {
-        val back = BackHost()
-        setContent { SampleRoot(back) }
+    private fun ComposeUiTest.openRename(): DirectNavigationEventInput {
+        val back = DirectNavigationEventInput()
+        setContent {
+            val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
+            DisposableEffect(dispatcher) {
+                dispatcher.addInput(back)
+                onDispose { dispatcher.removeInput(back) }
+            }
+            SampleRoot()
+        }
         awaitText("Hello, Ada")
         onNodeWithText("Open Profile").performClick()
         awaitText("Profile of Ada")

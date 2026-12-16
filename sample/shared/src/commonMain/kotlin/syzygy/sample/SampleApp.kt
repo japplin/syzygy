@@ -22,19 +22,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.RememberObserver
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInput
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
-import syzygy.projection.BackHost
 import syzygy.projection.ProjectionHost
 
 /** Owns the presentation composition independently of the UI rendering it. */
@@ -46,12 +51,12 @@ class SampleApp : AutoCloseable {
     internal val isActive: Boolean get() = scope.isActive
 
     @Composable
-    fun Content(back: BackHost) {
+    fun Content() {
         MaterialTheme {
             Surface(Modifier.fillMaxSize()) {
                 Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.widthIn(max = 560.dp).verticalScroll(rememberScrollState())) {
-                        AppBar(back)
+                        AppBar()
                         HorizontalDivider()
                         presentation.value?.let { state -> host.Project(state) }
                     }
@@ -63,8 +68,26 @@ class SampleApp : AutoCloseable {
     override fun close() = scope.cancel()
 }
 
+// Send toolbar taps through the same dispatcher as platform input.
+private class ToolbarBack : NavigationEventInput() {
+    var enabled by mutableStateOf(false)
+        private set
+
+    override fun onHasEnabledHandlersChanged(hasEnabledHandlers: Boolean) {
+        enabled = hasEnabledHandlers
+    }
+
+    fun click() = dispatchOnBackCompleted()
+}
+
 @Composable
-private fun AppBar(back: BackHost) {
+private fun AppBar() {
+    val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
+    val back = remember(dispatcher) { ToolbarBack() }
+    DisposableEffect(dispatcher) {
+        dispatcher?.addInput(back)
+        onDispose { dispatcher?.removeInput(back) }
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -75,16 +98,15 @@ private fun AppBar(back: BackHost) {
             drawCircle(Color(0xFF100E17), radius = size.width * 0.37f, center = center * 1.07f)
         }
         Text("Syzygy", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-        if (back.canHandleBack) {
-            TextButton(onClick = { back.dispatchBack() }) { Text("Back") }
+        if (back.enabled) {
+            TextButton(onClick = back::click) { Text("Back") }
         }
     }
 }
 
 @Composable
-internal fun SampleRoot(back: BackHost = remember { BackHost() }) {
-    val app = rememberSampleApp()
-    back.Content { app.Content(back) }
+internal fun SampleRoot() {
+    rememberSampleApp().Content()
 }
 
 // Android keeps its instance across Activity recreation. Other platforms own it in composition.

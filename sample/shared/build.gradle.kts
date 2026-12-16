@@ -51,6 +51,7 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.compose.multiplatform.foundation)
             implementation(libs.compose.multiplatform.material3)
+            implementation(libs.androidx.navigationevent.compose)
             implementation(libs.appstate.transform)
             implementation(libs.kotlinx.coroutines.core)
         }

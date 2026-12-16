@@ -5,9 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.remember
-import syzygy.projection.AndroidBackHost
-import syzygy.projection.BackHost
 
 class SyzygyApplication : Application() {
     internal lateinit var app: SampleApp
@@ -29,9 +26,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = (application as SyzygyApplication).app
-        setContent {
-            val back = remember { BackHost() }
-            AndroidBackHost(back) { app.Content(back) }
-        }
+        setContent { app.Content() }
     }
 }

@@ -1,18 +1,9 @@
-public final class syzygy/projection/AndroidBackHostKt {
-	public static final fun AndroidBackHost (Lsyzygy/projection/BackHost;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+public abstract interface class syzygy/projection/BackAlignment {
+	public abstract fun getBackStrategy ()Lsyzygy/projection/BackStrategy;
 }
 
-public final class syzygy/projection/BackHost {
-	public static final field $stable I
-	public fun <init> ()V
-	public final fun Content (Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
-	public final fun dispatchBack ()Z
-	public final fun getCanHandleBack ()Z
-}
-
-public final class syzygy/projection/BackHostKt {
-	public static final fun BackOverlay (ILkotlin/jvm/functions/Function0;ZZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
-	public static final fun BackScope (Lkotlin/jvm/functions/Function0;ZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+public abstract interface class syzygy/projection/BackStrategy {
+	public abstract fun backAction ()Lkotlin/jvm/functions/Function0;
 }
 
 public abstract interface annotation class syzygy/projection/ContributesProjection : java/lang/annotation/Annotation {

@@ -26,8 +26,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import syzygy.projection.BackHost
-import syzygy.projection.BackOverlay
+import syzygy.projection.BackAlignment
+import syzygy.projection.BackStrategy
 import syzygy.projection.Project
 import syzygy.projection.Projection
 import syzygy.projection.ProjectionHost
@@ -53,7 +53,6 @@ class ProjectionLifetimeTest {
 
     private fun checkExit(sharedOutput: Boolean, interrupt: Boolean = false) {
         val host = ProjectionHost()
-        val backHost = BackHost()
         val handledBack = mutableListOf<Int>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val closed = mutableListOf<Int>()
@@ -77,17 +76,15 @@ class ProjectionLifetimeTest {
                     }
                 }
                 activity.setContent {
-                    backHost.Content {
-                        val state by presentation
-                        state?.let { host.Project(it, Marker) }
-                    }
+                    val state by presentation
+                    state?.let { host.Project(it, Marker) }
                 }
             }
 
             compose.onNodeWithText("Route 0").assertExists()
             compose.mainClock.autoAdvance = false
             compose.runOnUiThread {
-                backHost.dispatchBack()
+                compose.activity.onBackPressedDispatcher.onBackPressed()
                 route = 1
             }
             compose.waitUntil(5_000) {
@@ -96,7 +93,7 @@ class ProjectionLifetimeTest {
             }
             compose.onNodeWithText("Route 0").assertExists()
             compose.runOnUiThread {
-                backHost.dispatchBack()
+                compose.activity.onBackPressedDispatcher.onBackPressed()
                 assertEquals(listOf(0, 1), handledBack)
                 assertEquals(emptyList<Int>(), closed)
             }
@@ -109,7 +106,7 @@ class ProjectionLifetimeTest {
                     compose.onAllNodesWithText("Route 2").fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.runOnUiThread {
-                    backHost.dispatchBack()
+                    compose.activity.onBackPressedDispatcher.onBackPressed()
                     assertEquals(listOf(0, 1, 2), handledBack)
                 }
             }
@@ -152,8 +149,9 @@ class ProjectionLifetimeTest {
         override val projectionHost: ProjectionHost,
         private val index: Int,
         private val closed: MutableList<Int>,
-        private val onBack: () -> Unit,
-    ) : ProjectionRegistry, AutoCloseable {
+        onBack: () -> Unit,
+    ) : ProjectionRegistry, BackAlignment, AutoCloseable {
+        override val backStrategy = BackStrategy { onBack }
         override val projections: Map<KClass<*>, Lazy<Projection<*>>> = mapOf(
             ScreenOutput::class to lazy {
                 object : Projection<ScreenOutput> {
@@ -161,10 +159,7 @@ class ProjectionLifetimeTest {
                     override fun project(output: ScreenOutput, modifier: Modifier) {
                         check(modifier === Marker) { "Modifier was lost during the transition." }
                         check(index !in closed) { "Tried to render a closed graph." }
-                        // The outgoing overlay would win on draw order alone.
-                        BackOverlay(order = -index, onBackPress = onBack) {
-                            Text("Route $index")
-                        }
+                        Text("Route $index")
                     }
                 }
             },

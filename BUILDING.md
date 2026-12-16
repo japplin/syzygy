@@ -30,7 +30,8 @@ UI composition.
 ### Desktop
 
 Run `./gradlew :sample:shared:run`. The [desktop launcher](sample/shared/src/desktopMain/kotlin/syzygy/sample/Main.kt)
-opens a window and routes Escape to the same Back host as the on-screen button.
+opens a window. Compose routes Escape to the same navigation event dispatcher
+as the on-screen Back button.
 
 #### Compose Hot Reload
 
@@ -76,8 +77,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory sample/shared/build/dis
 
 Run `./gradlew :sample:installDebug` and open **Syzygy**.
 [SyzygyApplication](sample/src/main/kotlin/syzygy/sample/App.kt) keeps the
-presentation alive across Activity recreation. The Activity connects system
-Back through `AndroidBackHost`.
+presentation alive across Activity recreation. The Activity renders the shared
+content. `Project` connects graph strategies to its system Back dispatcher.
 
 ### iOS
 
@@ -119,7 +120,7 @@ These tasks run without a device.
 | Task | Coverage or output |
 | --- | --- |
 | `:syzygy:jvmTest` | Factory and key behavior, retention, cleanup order and failures, AppState Transform, and Molecule |
-| `:syzygy-projection:jvmTest` | Renderer lookup, graph replacement, transition rules, and Back dispatch in headless Compose |
+| `:syzygy-projection:jvmTest` | Renderer lookup, graph replacement, transition rules, and Back strategies with nested graphs and independent dispatchers |
 | `:syzygy-compiler:test` | Compile two features with same-named projections and a consuming graph separately, render generated projections, and check invalid signatures |
 | `:syzygy-gradle-plugin:check` | Validate the Gradle plugin |
 | `-p integration-tests test` | Consume the plugin from a separate JVM build with a multiplatform feature, check automatic dependencies and run generated bindings |
