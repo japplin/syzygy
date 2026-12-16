@@ -107,7 +107,7 @@ fun &lt;Graph : Any, Result&gt; syzygy(
 annotation class ContributesProjection(val scope: KClass&lt;*&gt;)</code></pre>
         </figure>
         <p>Use a non-generic <code>@Composable</code> function returning <code>Unit</code>. Its first ordinary parameter is a non-null, non-generic state. It may take one additional <code>Modifier</code>. Declare injected dependencies as Kotlin context parameters. If the function omits the modifier, the generated projection ignores the caller’s modifier.</p>
-        <p>A sealed state registers its concrete leaves. A concrete state registers only its own class. Each key can have one projection in a scope.</p>
+        <p>The function may be private. A sealed state registers its concrete leaves. All type arguments of a generic leaf share its class key. A concrete state registers only its own class. Each key can have one projection in a scope.</p>
       </section>
       <section id="projection">
         <h2>Projection</h2>
@@ -158,6 +158,7 @@ annotation class ContributesProjection(val scope: KClass&lt;*&gt;)</code></pre>
 fun Project(output: Any, modifier: Modifier = Modifier): Unit</code></pre>
         </figure>
         <p>Pass a child's returned instance through unchanged. A local value without its own Syzygy, such as a row, uses the current registry. Siblings with the same projection parent may return equal values. Returning the same projected instance raises <code>IllegalStateException</code> during presentation. See <a href="guide.html#ownership">projection ownership</a>.</p>
+        <p>When Kotlin reboxes a value class, the current registry’s local renderer takes priority over an equal child. Without a local binding, a unique equal value in that branch can identify the child.</p>
         <p>Use <a href="#projection-host"><code>host.Project</code></a> at the root. Both entry points pass the modifier through to the selected projection and keep the rendering graph open until disposal.</p>
       </section>
       <section id="projection-transition">

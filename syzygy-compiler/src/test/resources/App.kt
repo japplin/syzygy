@@ -65,10 +65,11 @@ fun exerciseProjections() {
         check(constructions == 1)
         result = Search.Results(1)
         advance()
-        result = Search.Results(2)
+        // Different type arguments share one lazy renderer from the private projection.
+        result = Search.Results("two")
         advance()
         check(constructions == 2)
-        check(recorder.values == listOf("Search: loading" to tag, "Search: 1" to tag, "Search: 2" to tag)) {
+        check(recorder.values == listOf("Search: loading" to tag, "Search: 1" to tag, "Search: two" to tag)) {
             recorder.values
         }
     }

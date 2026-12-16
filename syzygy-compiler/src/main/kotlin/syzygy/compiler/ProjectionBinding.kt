@@ -82,9 +82,12 @@ internal class ProjectionBinding(
         val constructor = finder.findConstructors(ClassId.topLevel(FqName("dev.zacsweers.metro.$name"))).single()
         return builder.irAnnotation(constructor).apply {
             if (argument != null) {
+                // A generic leaf contributes one erased key, e.g. Result::class.
+                // Its own type parameters are out of scope in the generated container.
+                val type = argument.symbol.starProjectedType
                 arguments[0] = IrClassReferenceImpl(
-                    startOffset, endOffset, context.irBuiltIns.kClassClass.typeWith(argument.defaultType),
-                    argument.symbol, argument.defaultType,
+                    startOffset, endOffset, context.irBuiltIns.kClassClass.typeWith(type),
+                    argument.symbol, type,
                 )
             }
         }

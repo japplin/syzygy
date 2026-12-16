@@ -58,16 +58,17 @@ internal fun ProjectOutput(output: Any, modifier: Modifier, host: ProjectionHost
     val projectionHost = checkNotNull(host ?: parent?.host) {
         "Render the root with the ProjectionHost that recorded it."
     }
-    val frame = projectionHost.resolve(output, parent)
-    if (frame.hasTransition) frame.registry.KeepOpen()
+    val frame = projectionHost.resolve(output, parent) ?: return
     ProjectWithTransitions(frame, modifier)
 }
 
-internal class ProjectionFrame(private val value: Any, val registry: ProjectionSnapshot) {
+internal class ProjectionFrame(private val value: Any, val registry: ProjectionSnapshot, local: Boolean = false) {
     @Suppress("UNCHECKED_CAST")
     private val type = value::class as KClass<Any>
     private val transition = registry.findTransition(type)
-    val hasTransition: Boolean get() = transition != null
+    // An incoming graph can supply the first rule. Ordinary local rows without
+    // rules stay inline so their effects run in order with the enclosing renderer.
+    val movable = !local || transition != null
 
     fun transformFrom(old: ProjectionFrame): ContentTransform? =
         if (old.type == type) transition?.transform(old.value, value) else null

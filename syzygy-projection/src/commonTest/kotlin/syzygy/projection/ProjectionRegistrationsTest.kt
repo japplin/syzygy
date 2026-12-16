@@ -68,7 +68,10 @@ class ProjectionRegistrationsTest {
 
     @Test
     fun aHeldNestedValueFollowsItsLiveProducerBeforeConsideringLocalOrEqualValues() {
-        val parent = graph()
+        val parent = ProjectionSnapshot(
+            host, null, mapOf(Model::class to lazy { error("Local projection initialized during lookup") }),
+            emptySet(), retainGraph = { AutoCloseable {} },
+        )
         val left = graph(parent)
         val right = graph(parent)
         val held = Model(1)
@@ -79,6 +82,19 @@ class ProjectionRegistrationsTest {
         entries.remove(left)
         assertSame(sibling, entries.find(OutputIdentity(held), parent, original))
         assertNull(entries.find(OutputIdentity(held), parent, null))
+    }
+
+    @Test
+    fun reboxedChildRequiresAUniqueMatchUnderItsRenderingParent() {
+        val parent = graph()
+        val other = graph()
+        val value = OutputIdentity(Model(1))
+        entries.publish(graph(other), Model(1))
+        assertNull(entries.find(value, parent, null))
+        val child = entries.publish(graph(parent), Model(1))
+        assertSame(child, entries.find(value, parent, null))
+        entries.publish(graph(parent), Model(1))
+        assertFailsWith<IllegalStateException> { entries.find(value, parent, null) }
     }
 
     @Test

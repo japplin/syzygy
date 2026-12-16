@@ -7,6 +7,7 @@ import androidx.compose.runtime.NonSkippableComposable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.currentComposer
+import androidx.compose.runtime.currentRecomposeScope
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -156,7 +157,7 @@ class ProjectionHost {
     fun Project(output: Any, modifier: Modifier = Modifier) = ProjectOutput(output, modifier, this)
 
     @Composable
-    internal fun resolve(output: Any, parent: ProjectionSnapshot?): ProjectionFrame {
+    internal fun resolve(output: Any, parent: ProjectionSnapshot?): ProjectionFrame? {
         check(presentationPass != Snapshot.current.snapshotId && currentComposer.composition !in presenters) {
             "Render projections in a separate UI composition."
         }
@@ -172,10 +173,13 @@ class ProjectionHost {
             }
         }.value
         val frame = when {
-            owner != null -> remember(owner) { ProjectionFrame(owner.output.value, owner.registry) }
+            owner != null -> {
+                if (!retainTarget(owner.registry)) return previous
+                remember(owner) { ProjectionFrame(owner.output.value, owner.registry) }
+            }
             // The child may have left while the same instance is now a local row.
             parent != null && parent.supports(output::class) ->
-                remember(parent, identity) { ProjectionFrame(output, parent) }
+                remember(parent, identity) { ProjectionFrame(output, parent, local = true) }
             previous != null -> return previous
             parent == null -> error("No graph registered ${output::class.simpleName} with this ProjectionHost.")
             else -> error("The current graph has no projection for ${output::class.simpleName}.")
@@ -185,6 +189,27 @@ class ProjectionHost {
             rendering.owner = owner
         }
         return frame
+    }
+
+    // A target needs a hold before its transition runs or its movable content is
+    // scheduled. Local rows already have their enclosing rendering's hold.
+    @Composable
+    private fun retainTarget(registry: ProjectionSnapshot): Boolean {
+        val scope = rememberCoroutineScope()
+        val hold = remember(registry) {
+            try {
+                registry.reference(scope)
+            } catch (failure: IllegalStateException) {
+                // A concurrent presenter may have retired the owner after our snapshot
+                // was taken. Never swallow a retention failure for a live registration.
+                if (Snapshot.global { registrations.contains(registry) }) throw failure
+                null
+            }
+        }
+        if (hold != null) return true
+        val retry = currentRecomposeScope
+        SideEffect { retry.invalidate() }
+        return false
     }
 }
 

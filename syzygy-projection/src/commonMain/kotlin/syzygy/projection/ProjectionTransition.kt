@@ -41,12 +41,12 @@ internal fun ProjectWithTransitions(frame: ProjectionFrame, modifier: Modifier) 
     val history = remember { ProjectionHistory() }
     val previous = history.target
     val next = remember(frame) {
-        val transform = previous?.content?.frame?.let { old -> frame.transformFrom(old) }
-        // A slot can start with a different type (e.g. loading) that has no rule.
-        // Prepare the first participating frame before its first animated exit.
-        val needsMovableContent = frame.hasTransition && previous?.content?.movable == false
-        val content = if (previous != null && transform == null && !needsMovableContent) {
-            previous.content
+        val old = previous?.content
+        // A plain local row cannot move into AnimatedContent. Replace it in place
+        // when the slot starts rendering a graph-owned output.
+        val transform = if (old?.movable == true) frame.transformFrom(old.frame) else null
+        val content = if (old != null && transform == null && (old.movable || !frame.movable)) {
+            old
         } else {
             ProjectionContent(frame, transform)
         }
@@ -89,7 +89,6 @@ private class ProjectionContent(var frame: ProjectionFrame, val transform: Conte
         shown.Render(active, modifier)
     }
 
-    // Preserve a participating frame's composition as it moves inside AnimatedContent.
-    val movable = frame.hasTransition
+    val movable = frame.movable
     val render = if (movable) movableContentOf(content) else content
 }

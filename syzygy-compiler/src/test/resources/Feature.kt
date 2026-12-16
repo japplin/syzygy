@@ -10,7 +10,7 @@ import syzygy.projection.ContributesProjection
 sealed interface Search {
     data object Loading : Search
     sealed interface Finished : Search
-    data class Results(val count: Int) : Finished
+    data class Results<T>(val count: T) : Finished
     data object Failed : Finished
 }
 
@@ -22,10 +22,10 @@ class Recorder {
 context(@Named("title") strings: Strings, _: Recorder)
 @ContributesProjection(scope = AppScope::class)
 @Composable
-internal fun SearchScreen(state: Search, modifier: Modifier = Modifier) {
+private fun SearchScreen(state: Search, modifier: Modifier = Modifier) {
     val text = when (state) {
         Search.Loading -> "loading"
-        is Search.Results -> state.count.toString()
+        is Search.Results<*> -> state.count.toString()
         Search.Failed -> "error"
     }
     Label(strings.prefix + text, modifier)

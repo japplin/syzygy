@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
+import dev.zacsweers.metro.SingleIn
 import syzygy.projection.ContributesProjection
 import syzygy.projection.ProjectionHost
 import syzygy.projection.ProjectionRegistry
@@ -20,7 +21,9 @@ class Recorder {
 
 @DependencyGraph(AppScope::class)
 interface AppGraph : ProjectionRegistry {
-    @Provides fun host(): ProjectionHost = ProjectionHost()
+    @Provides
+    @SingleIn(AppScope::class)
+    fun host(): ProjectionHost = ProjectionHost()
 
     @Provides fun dependency(recorder: Recorder): FeatureDependency {
         recorder.creations++

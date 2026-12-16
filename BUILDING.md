@@ -123,7 +123,7 @@ These tasks run without a device.
 | `:syzygy-projection:jvmTest` | Renderer lookup, graph replacement, transition rules, and Back strategies with nested graphs and independent dispatchers |
 | `:syzygy-compiler:test` | Compile two features with same-named projections and a consuming graph separately, render generated projections, and check invalid signatures |
 | `:syzygy-gradle-plugin:check` | Validate the Gradle plugin |
-| `-p integration-tests test` | Consume the plugin from a separate JVM build with a multiplatform feature, check automatic dependencies and run generated bindings |
+| `-p integration-tests test` | Check automatic dependencies and render a multiplatform feature from a separate JVM build without AppState Transform |
 | `:sample:shared:desktopTest` | Shared navigation and presentation tests plus the Compose Rename flow |
 | `:sample:shared:testAndroidHostTest` | Shared navigation and presentation tests on the Android host |
 | `:sample:assembleDebug` | `sample/build/outputs/apk/debug/sample-debug.apk` |
@@ -187,9 +187,20 @@ Compose rendering.
 ## Syzygy Gradle plugin
 
 The compiler extension depends on Kotlin and Metro compiler internals. This
-checkout tests Kotlin **2.5.0**, Metro **1.6.1**, Compose Multiplatform **1.13.0**
-and Compose Runtime **1.13.1** together. When changing the [version catalog](gradle/libs.versions.toml),
-run both the compiler fixtures and the separate consumer tests.
+checkout tests Kotlin **2.5.0**, Metro **1.6.1** and Compose Multiplatform **1.13.0**.
+The libraries request Compose Runtime **1.13.1**. The standalone JVM consumer
+renders generated projections with that version. The desktop sample and JVM
+tests that use AppState Transform resolve **1.14.0-alpha01**. Forcing the older
+runtime onto those classpaths can break Transform's saveable state calls.
+
+When changing the [version catalog](gradle/libs.versions.toml), run both the
+compiler fixtures and the separate consumer tests. Check the resolved versions
+with Gradle's dependency report.
+
+```sh
+./gradlew -p integration-tests :dependencyInsight --configuration testRuntimeClasspath --dependency androidx.compose.runtime:runtime-desktop --single-path
+./gradlew :sample:shared:dependencyInsight --configuration desktopRuntimeClasspath --dependency androidx.compose.runtime:runtime-desktop --single-path
+```
 
 In modules that declare `@ContributesProjection` functions, apply the Syzygy
 plugin alongside Kotlin Compose and Metro. See the

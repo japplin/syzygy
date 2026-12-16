@@ -43,6 +43,41 @@ class ProjectionResolutionTest {
         }
     }
 
+    @kotlin.jvm.JvmInline
+    private value class Id(val value: Int)
+    private data class IdPanel(val child: Id)
+
+    @Test
+    fun nestedValueClassKeepsItsChildRenderer() {
+        val host = ProjectionHost()
+        val rendered = mutableListOf<Id>()
+        val panelProjection = object : Projection<IdPanel> {
+            @Composable
+            override fun project(output: IdPanel, modifier: Modifier) = Project(output.child)
+        }
+        val idProjection = object : Projection<Id> {
+            @Composable
+            override fun project(output: Id, modifier: Modifier) {
+                SideEffect { rendered += output }
+            }
+        }
+        withComposition { presenter ->
+            lateinit var panel: IdPanel
+            presenter.setContent {
+                panel = syzygy(createGraph = {
+                    Registry(host, mapOf(IdPanel::class to panelProjection))
+                }) {
+                    val child = syzygy(createGraph = {
+                        Registry(host, mapOf(Id::class to idProjection))
+                    }) { Id(8888) }
+                    IdPanel(child)
+                }
+            }
+            withComposition { ui -> ui.setContent { host.Project(panel) } }
+            assertEquals(listOf(panel.child), rendered)
+        }
+    }
+
     @Test
     fun sameSingletonOnSeparateVisits() = checkVisits(Loading, gap = true)
 

@@ -70,15 +70,19 @@ internal class ProjectionRegistrations {
         }
     }
 
+    fun contains(registry: ProjectionSnapshot): Boolean = registry in byRegistry
+
     fun find(
         output: OutputIdentity,
         parent: ProjectionSnapshot?,
         previous: ProjectionRegistration?,
     ): ProjectionRegistration? {
         exact(output, parent)?.let { return it }
-        // A state holder can keep an older, equal instance. A previously local list row
-        // must never be claimed by a different graph on equality alone.
-        if (parent != null && previous == null) return null
+        // A typed property can rebox a value class. Only search descendants by
+        // equality on first render if the parent cannot render the value locally.
+        if (parent != null && previous == null &&
+            (parent.supports(output.value::class) || output in byOutput)
+        ) return null
         if (previous != null && (parent == null || previous.registry.includes(parent))) {
             val current = byRegistry[previous.registry]
             // A live producer may already be ahead of a UI holding an older frame. An
@@ -89,7 +93,7 @@ internal class ProjectionRegistrations {
             }
         }
 
-        // Only a stale hosted value with no surviving producer needs an equality search.
+        // Resolve an equal replacement or a reboxed child within the rendering branch.
         val candidates = replacements?.value?.get(output.value::class)?.value
         if (candidates != null && candidates.isCurrent()) {
             val bucket = candidates.byHash[output.value.hashCode()]

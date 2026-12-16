@@ -117,7 +117,8 @@ fun ProfileScreen(state: ProfileState, modifier: Modifier = Modifier) {
 The state is required. Omit the modifier for UI such as a dialog. For graph
 dependencies, declare Kotlin context parameters such as
 `context(imageLoader: ImageLoader)`. Metro supplies them when the projection
-first renders. A sealed state gets an entry for each concrete subtype.
+first renders. The function can be private. A sealed state gets an entry
+for each concrete subtype. All type arguments of a generic subtype share one entry.
 Projection lookup uses the exact runtime class. An enum entry with its own
 method override can have a separate class. Move that logic to the enum
 or wrap it in a state class so all entries use the same projection key.
@@ -177,6 +178,11 @@ instances of projected state. Equal values are fine. If two siblings return
 the same object, Syzygy reports the conflict when presentation applies the
 update, even before the UI renders. A parent can still forward its child's
 instance. See [renderer selection][ownership] for examples.
+
+Kotlin can rebox a value class when you store it in a typed property. If
+the parent has no local renderer for that class, Syzygy can find a unique
+equal child in its branch. Use a regular data class when multiple children
+can produce equal values or the parent also renders that type.
 
 Changing the producing graph gives the projection fresh `remember` values
 and effects. Ordinary updates from the same graph keep that UI state.

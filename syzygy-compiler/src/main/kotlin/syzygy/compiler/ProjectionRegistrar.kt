@@ -9,6 +9,7 @@ import org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.messageCollector
 import org.jetbrains.kotlin.descriptors.ClassKind
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.fir.backend.FirMetadataSource
 import org.jetbrains.kotlin.fir.extensions.FirExtensionRegistrarAdapter
@@ -55,8 +56,7 @@ private class ProjectionGenerator(private val messages: MessageCollector) : IrGe
         // FIR diagnoses nested declarations. Only visit top-level signatures here, never bodies.
         val annotationName = annotationId.asSingleFqName()
         for (file in moduleFragment.files) {
-            function@ for (declaration in file.declarations) {
-                if (declaration !is IrSimpleFunction) continue
+            function@ for (declaration in file.declarations.filterIsInstance<IrSimpleFunction>()) {
                 val annotation = declaration.getAnnotation(annotationName) ?: continue
                 val error = declaration.invalidSignature()
                 if (error != null) {
@@ -89,6 +89,13 @@ private class ProjectionGenerator(private val messages: MessageCollector) : IrGe
                         )
                         continue@function
                     }
+                }
+                // FIR generates a separate file for the container. Keep calls to private
+                // functions in their source file without widening the function's visibility.
+                if (DescriptorVisibilities.isPrivate(declaration.visibility) && container.file !== file) {
+                    container.file.declarations.remove(container)
+                    container.parent = file
+                    file.declarations += container
                 }
                 ProjectionBinding(pluginContext, declaration, container).generate(scope, classes)
             }

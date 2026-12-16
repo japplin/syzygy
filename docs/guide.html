@@ -326,7 +326,7 @@ fun ProfileScreen(state: ProfileState, modifier: Modifier = Modifier) {
         </figure>
         <p>For a preview or direct call, supply the context yourself with <code>context(previewStrings) { ProfileScreen(state) }</code>. A nested <code>Project(child)</code> selects the child’s projection and its graph dependencies independently.</p>
         <h3>Render a sealed state</h3>
-        <p>One function accepting a sealed class or interface can handle a whole hierarchy. The compiler registers every concrete leaf, including leaves under nested sealed types. A second projection for the same key in that scope is an error. Transitions still compare values of the same concrete type.</p>
+        <p>One function accepting a non-generic sealed class or interface can handle a whole hierarchy. The function may be private. The compiler registers every concrete leaf, including leaves under nested sealed types. A generic leaf such as <code>Results&lt;T&gt;</code> has one key for all type arguments. A second projection for the same key in that scope is an error. Transitions still compare values of the same concrete type.</p>
         <figure class="snippet">
           <figcaption>One projection, two keys</figcaption>
           <pre tabindex="0"><code class="kotlin">sealed interface SearchState {
@@ -371,6 +371,7 @@ fun SearchScreen(state: SearchState) {
           <li><strong>Match by instance.</strong> If a parent forwards the exact object returned by its child, the deepest matching producer in that chain wins.</li>
           <li><strong>Handle equal replacements.</strong> A state holder can keep an old instance after its presenter emits a new, equal value. The host follows the previous producer’s equal replacement. If that producer has moved on to a different value, an already rendered frame keeps its owner. Only after that registration disappears can a hosted value follow a unique equal replacement in another graph.</li>
           <li><strong>Render ordinary nested values locally.</strong> A row without its own Syzygy uses the rendering graph’s map. If a child leaves and its row has no replacement producer, the parent can render that same instance locally. Once local, an equal object in a different graph cannot claim the row by equality alone.</li>
+          <li><strong>Handle reboxed values.</strong> Kotlin can give a value class a new object identity when a typed property passes it to <code>Project</code>. If the parent has no local renderer and the instance is unregistered, the host looks for a unique equal result in that branch. Use a regular data class and pass the original instance when several graphs could match.</li>
         </ol>
         <h3>When siblings share state</h3>
         <p>Two active sibling Syzygies with the same projection parent must return distinct instances of projected state. For example, two panes can each return a fresh <code>Loading()</code> even if the values compare equal. Returning the same <code>Loading</code> singleton from both raises <code>IllegalStateException</code> when presentation applies the update. The check runs even if neither pane is visible.</p>
@@ -394,6 +395,7 @@ fun SearchScreen(state: SearchState) {
 }</code></pre>
         </figure>
         <p>A new entry starts a crossfade. A timer tick returns <code>null</code> and updates the current content in place. The nearest rule for the output class wins. A child can override an ancestor’s rule.</p>
+        <p>When a new graph presents the same output class, its rule can animate the outgoing graph even if the outgoing graph supplied no rule. A local row with no rule updates in place. To animate a change from a local row to a child graph, give the row a rule in the parent registry.</p>
         <p>During an exit, each rendering keeps its own graph open. The outgoing UI and its descendants see <a href="api.html#active"><code>LocalProjectionActive.current</code></a> as false. Use the flag to disable buttons. Back handling checks it automatically.</p>
         <figure class="snippet">
           <figcaption>HomeProjection · Disable outgoing input</figcaption>
